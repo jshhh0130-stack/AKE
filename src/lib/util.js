@@ -1,4 +1,6 @@
 export const won = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR') + '원');
+// 쉬운 말 금액: 42000 → '4만 2천 원', 38500 → '3만 8천 5백 원'
+export const wonKo = (n) => { if (n == null) return '-'; const v = Math.round(n / 100) * 100; const m = Math.floor(v / 10000), c = Math.floor((v % 10000) / 1000), b = Math.floor((v % 1000) / 100); const s = [m && `${m}만`, c && `${c}천`, b && `${b}백`].filter(Boolean).join(' '); return `${s || '0'} 원`; };
 export const man = (n) => {
   const v = n / 10000;
   return (Number.isInteger(v) ? v : v.toFixed(1).replace(/\.0$/, '')) + '만';

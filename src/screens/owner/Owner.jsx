@@ -5,7 +5,7 @@ import { NotiBell } from '../../components/Noti.jsx';
 import { CakeView, Empty, StatusTag, toast, Seg, Sheet, Field } from '../../components/ui.jsx';
 import { useApp, setState, patchShop } from '../../lib/state.js';
 import { nav } from '../../lib/router.js';
-import { act, nextStatus, NEXT_LABEL, OWNER_NAME, ACTIVE, SALES, ordersCSV, downloadText, unreadOf, evText, removeSampleOrders } from '../../lib/orders.js';
+import { act, nextStatus, NEXT_LABEL, OWNER_NAME, ACTIVE, SALES, LIVE, ordersCSV, downloadText, unreadOf, evText, removeSampleOrders } from '../../lib/orders.js';
 import { flavorName } from '../../lib/ordertext.js';
 import { orderView } from '../../lib/ordertext.js';
 import { won, range, fmtDate, mdDate, relDay, ymd, today, addDays, parseYmd, DOW, ago, maskName, man, pad, copyText } from '../../lib/util.js';
@@ -43,7 +43,7 @@ function NoShop() {
 export function OCard({ o, quick = true, list = false }) {
   const st = useApp();
   const n = nextStatus(o.status);
-  const needDeposit = (st.shop?.ops?.deposit || 0) > 0 && ['confirmed', 'proof', 'making', 'ready'].includes(o.status);
+  const needDeposit = (st.shop?.ops?.deposit || 0) > 0 && LIVE.includes(o.status);
   const un = unreadOf(o, 'o');
   const last = [...(o.ev || [])].reverse().find((e) => e.t !== 'img' && e.by !== 'o');
   const req = o.status === 'requested';
@@ -135,9 +135,9 @@ export function OwnerHome() {
   const t = ymd(today());
   const reqs = list.filter((o) => o.status === 'requested').sort((a, b) => a.o.date.localeCompare(b.o.date));
   const talk = list.filter((o) => o.status !== 'requested' && ACTIVE.includes(o.status) && unreadOf(o, 'o') > 0);
-  const todays = list.filter((o) => o.o.date === t && ['confirmed', 'proof', 'making', 'ready', 'done'].includes(o.status)).sort((a, b) => a.o.time.localeCompare(b.o.time));
+  const todays = list.filter((o) => o.o.date === t && SALES.includes(o.status)).sort((a, b) => a.o.time.localeCompare(b.o.time));
   const tm = ymd(addDays(today(), 1));
-  const tomorrow = list.filter((o) => o.o.date === tm && ['confirmed', 'proof', 'making', 'ready'].includes(o.status)).sort((a, b) => a.o.time.localeCompare(b.o.time));
+  const tomorrow = list.filter((o) => o.o.date === tm && LIVE.includes(o.status)).sort((a, b) => a.o.time.localeCompare(b.o.time));
   const week = list.filter((o) => ACTIVE.includes(o.status) && o.o.date > tm && o.o.date <= ymd(addDays(today(), 7))).sort((a, b) => (a.o.date + a.o.time).localeCompare(b.o.date + b.o.time));
   const ym = t.slice(0, 7);
   const monthSales = list.filter((o) => SALES.includes(o.status) && o.o.date.startsWith(ym)).reduce((a, o) => a + amount(o), 0);
@@ -252,7 +252,7 @@ export function OwnerOrders({ path = '' }) {
   if (!shop) return <NoShop />;
   const groups = {
     new: list.filter((o) => o.status === 'requested'),
-    doing: list.filter((o) => ['change', 'confirmed', 'proof', 'making', 'ready'].includes(o.status)),
+    doing: list.filter((o) => ['change', ...LIVE].includes(o.status)),
     done: list.filter((o) => ['done', 'declined', 'canceled'].includes(o.status)),
   };
   const cur = (groups[tab] || []).slice().sort((a, b) => (tab === 'done' ? (b.o.date + b.o.time).localeCompare(a.o.date + a.o.time) : (a.o.date + a.o.time).localeCompare(b.o.date + b.o.time)));
@@ -381,7 +381,7 @@ function SalesTab({ st, shop, list }) {
   const focus = selBar ? selBar.os : nowOs;
   const total = sum(nowOs);
   // 정산 예정: 확정됐지만 아직 픽업 전(받을 돈) / 그중 예약금 입금 확인 전
-  const pending = list.filter((o) => ['confirmed', 'proof', 'making', 'ready'].includes(o.status));
+  const pending = list.filter((o) => LIVE.includes(o.status));
   const unpaid = pending.filter((o) => !o.paid);
   const goal = st.goal || 3000000;
   const ym = tKey.slice(0, 7);

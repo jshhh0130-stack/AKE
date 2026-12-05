@@ -7,7 +7,8 @@ import Icon from '../../components/Icon.jsx';
 import { CakeView, Header, toast, PhotoPick, Empty, Toggle, Portal } from '../../components/ui.jsx';
 import AIStudio from '../../components/AIStudio.jsx';
 import PickupCalendar from '../../components/PickupCalendar.jsx';
-import { flavorsOf, textLimitOf, textPosOf } from '../../lib/shopMenu.js';
+import { flavorsOf, textLimitOf, textPosOf, addonsOf, sizesOf, sigsOf } from '../../lib/shopMenu.js';
+import TextPos from '../../components/TextPos.jsx';
 import Sketch from '../../components/Sketch.jsx';
 import { fitImage, saveEdited } from '../../lib/imagegen.js';
 import { useApp, setState } from '../../lib/state.js';
@@ -20,7 +21,7 @@ import { loadImage, toDataURL, analyzeImage } from '../../lib/image.js';
 import { cakeSVG } from '../../lib/cake.js';
 import { storeDesigns, designLabel } from '../../lib/designs.js';
 import { makeCatOf } from '../../data/makeCats.js';
-import { won, today, addDays, ymd, DOW, textLen } from '../../lib/util.js';
+import { won, wonKo, today, addDays, ymd, DOW, textLen } from '../../lib/util.js';
 import { SIZES, FLAVORS, RICE_FLAVORS, CREAMS, CREAM_ADD, TEXT_COLORS, FONTS, TOPPINGS, EXTRAS, QUICK_TEXTS, SIZE_MULT, sizeOf, optName, designOf, textColorOf } from '../../data/catalog.js';
 
 // 앱 시안(그림)을 사진 파일로 — AI 실사·그림판의 바탕으로 쓴다 (문구는 그림판에서 예쁜 글씨로 따로 얹음)
@@ -60,13 +61,30 @@ function initialOrder(store, from, photo, ai) {
     Object.assign(o, { design: photo.design || o.design, shape: photo.shape || o.shape, cream: photo.cream || o.cream, refPhoto: photo.thumb || null }, photoToOptions(photo.ai));
     o._fromPhoto = true;
   }
+  if (!o.textWhere) o.textWhere = o.plateText ? (o.noText || !o.text ? 'plate' : 'both') : 'cake';
+  if (o.textWhere === 'plate') o.noText = false; // 화면에서는 '판에만'으로 보여 준다
   return o;
 }
 // 대표 디자인 고르기: 디자인 모양·색만 가져오고, 문구·날짜는 손님 것 그대로
 const applyPick = (o, d) => {
   const { text, date, time, caption, ...look } = d.design || d.opt || {}; // eslint-disable-line no-unused-vars
-  return { ...o, ...look, pickId: d.id, pickName: d.name, refPhoto: null, _fromPhoto: false };
+  return { ...o, ...look, pickId: d.id, pickName: d.name, refPhoto: null, _fromPhoto: false, kind: null, plainPrice: null };
 };
+// 사장님이 등록한 대표 케이크 고르기 (레터링·주문 케이크 = 옵션 고르기 시작 · 일반 케이크 = 사이즈·픽업만)
+const applySig = (o, g, sizes) => ({
+  ...o, pickId: null, pickName: g.name, refPhoto: g.src || null, sigId: g.id, _fromPhoto: false,
+  size: sizes.some((z) => z.id === g.size) ? g.size : o.size,
+  ...(g.kind === 'plain' ? { kind: 'plain', plainPrice: g.price ?? null, noText: true, text: '' } : { kind: null, plainPrice: null }),
+});
+// 화면에서 고른 '케이크에만 / 판에만 / 둘 다'를 주문 값으로 (판 문구는 '판 문구' 추가 항목)
+function effective(o, plateOk) {
+  if (o.kind === 'plain') return { ...o, noText: true, text: '', plateText: '', extras: (o.extras || []).filter((x) => x !== 'plate') };
+  const where = plateOk ? o.textWhere || 'cake' : 'cake';
+  const noText = o.noText || where === 'plate';
+  const plate = !o.noText && where !== 'cake' && (o.plateText || '').trim();
+  const extras = (o.extras || []).filter((x) => x !== 'plate');
+  return { ...o, noText, text: where === 'plate' ? '' : o.text, plateText: plate ? o.plateText.trim() : '', extras: plate ? [...extras, 'plate'] : extras };
+}
 
 export default function OrderForm({ params, path }) {
   const st = useApp();
@@ -80,11 +98,13 @@ export default function OrderForm({ params, path }) {
   const [o, setO] = useState(() => {
     if (!store) return null;
     const base = initialOrder(store, from, photoQ, aiQ);
+    const g = q.get('sig') && sigsOf(store).find((x) => x.id === q.get('sig'));
+    if (g) return applySig(base, g, sizesOf(store, SIZES));
     const d = pickQ && storeDesigns(store).find((x) => x.id === pickQ);
     return d ? applyPick(base, d) : base;
   });
   // 처음에 사진을 넣고(사진으로 찾기 · AI로 만들기) 이 가게에 왔으면 디자인 고르기는 건너뛰고 바로 2단계
-  const [step, setStep] = useState(() => (from || o?._ai || o?._fromPhoto || (pickQ && o?.pickId) ? 2 : 1));
+  const [step, setStep] = useState(() => (from || o?._ai || o?._fromPhoto || o?.sigId || (pickQ && o?.pickId) ? 2 : 1));
   const [more, setMore] = useState(false);
   const [cal, setCal] = useState(false); // 픽업 달력 펼침 (11/29 준희 추가)
   // 레터링 주문 (11/29 준희 추가): 피드에서 고른 케이크 그대로 만들고 문구만 바꾼다 · 커스텀 주문은 지금처럼 다 바꿀 수 있음
@@ -100,14 +120,27 @@ export default function OrderForm({ params, path }) {
   const scroller = useRef(null);
   useEffect(() => { if (o?._fromPhoto) toast('찾을 때 넣은 사진을 주문서에 넣었어요. 가게 디자인으로 바꾸려면 ‘바꾸기’를 눌러 주세요', 3500); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [step]);
-  const est = useMemo(() => (store && o ? estimate(store, o) : null), [store, o]);
+  const form = store?.form || {};
+  const plateOk = form.extras !== false && form.plateText !== false;
+  const est = useMemo(() => (store && o ? estimate(store, effective(o, plateOk)) : null), [store, o, plateOk]);
   if (!store || !o) return <div className="screen"><Header title="주문서" fallback="/c" /><Empty icon="search">가게를 찾을 수 없어요.</Empty></div>;
   const set = (patch) => setO((x) => ({ ...x, ...patch }));
-  const form = store.form || {};
-  const toggleIn = (key, id) => setO((x) => ({ ...x, [key]: x[key].includes(id) ? x[key].filter((i) => i !== id) : [...x[key], id] }));
+  const toggleIn = (key, id) => setO((x) => ({ ...x, [key]: (x[key] || []).includes(id) ? x[key].filter((i) => i !== id) : [...(x[key] || []), id] }));
   const rice = store.styles?.includes('rice') && !store.styles?.includes('lettering');
   const flavors = flavorsOf(store, rice); // 가게가 켜 둔 맛 + 직접 추가한 맛
-  const sizesOK = store.menu ? SIZES.filter((z) => store.menu.sizes?.[z.id] != null) : SIZES;
+  const sizesOK = sizesOf(store, SIZES); // 가게가 켜 둔 사이즈 + 직접 추가한 사이즈
+  const addons = addonsOf(store);
+  const sigs = sigsOf(store);
+  const plain = o.kind === 'plain';
+  const where = plateOk ? o.textWhere || 'cake' : 'cake';
+  const wantCake = !plain && where !== 'plate', wantPlate = !plain && where !== 'cake';
+  const sizePrice = (z) => store.menu?.sizes?.[z.id] ?? z.price ?? null;
+  const pickSize = (z) => {
+    if (!plain) { set({ size: z.id }); return; }
+    const g = sigs.find((x) => x.id === o.sigId);
+    const a = g && sizePrice(sizesOK.find((y) => y.id === g.size) || {}), b = sizePrice(z);
+    set({ size: z.id, plainPrice: g?.price != null ? g.price + (a != null && b != null ? b - a : 0) : o.plainPrice });
+  };
   const lim = textLimitOf(store, o.size); // 가게가 정한 글자 수 상한
   const posList = textPosOf(store);
   const tl = textLen(o.text);
@@ -154,9 +187,10 @@ export default function OrderForm({ params, path }) {
 
   // 2단계: 빠진 것 → 버튼이 알려 주고 누르면 그 자리로
   const need = [
+    [!plain && wantCake && !(o.noText || tl > 0), '케이크 문구', 'f-text'],
+    [!plain && wantPlate && !o.noText && !(o.plateText || '').trim(), '판 문구', 'f-text'],
     [!(o.date && o.time), '픽업 날짜·시간', 'f-pick'],
-    [!(o.noText || tl > 0), '레터링 문구', 'f-text'],
-    [designOf(o.design).needPhoto && !o.refPhoto, '인쇄할 사진', 'f-req'],
+    [!plain && designOf(o.design).needPhoto && !o.refPhoto, '인쇄할 사진', 'f-req'],
     [!name.trim(), '이름', 'f-me'],
     [!phoneOK, '연락처', 'f-me'],
     [needNotice && !okNotice, '안내사항 확인', 'f-notice'],
@@ -165,12 +199,12 @@ export default function OrderForm({ params, path }) {
   const goNeed = () => document.getElementById(need[0][2])?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const send = () => {
     setState({ me: { name: name.trim(), phone: phone.trim() } });
-    const { _fromPhoto, _ai, ...oo } = o; // eslint-disable-line no-unused-vars
+    const { _fromPhoto, _ai, ...oo } = effective(o, plateOk); // eslint-disable-line no-unused-vars
     // 가게 사진을 골랐으면 그 사진을 주문서 사진으로 함께 (사장님이 바로 알아보게)
     const withPic0 = pick?.shopPhoto && !oo.refPhoto ? { ...oo, refPhoto: pick.src } : oo;
     // 화면에서 고른(또는 기본으로 보인) 문구 위치를 그대로 저장
     const tp = posList.some((p) => p.id === o.textPos) ? o.textPos : posList[0]?.id;
-    const withPic = { ...withPic0, ...(tp ? { textPos: tp } : {}), ...(letter ? { orderType: 'lettering' } : {}) };
+    const withPic = { ...withPic0, ...(tp && !withPic0.noText ? { textPos: tp } : {}), ...(letter ? { orderType: 'lettering' } : plain ? { orderType: 'plain' } : {}) };
     const order = createOrder(store, withPic, { name: name.trim(), phone: phone.trim() }, gift ? { to: to.trim(), msg: gmsg.trim(), from: name.trim() } : null);
     nav(`/done/${order.id}`, { replace: true });
   };
@@ -181,7 +215,27 @@ export default function OrderForm({ params, path }) {
       {step === 1 ? (
         <div className="scroll pad" ref={scroller} style={{ paddingBottom: 110 }}>
           <h2 className="otitle">어떤 케이크로 할까요?</h2>
-          <p className="olead">가게 대표 디자인을 고르거나, 원하는 사진을 올려 주세요.</p>
+          <p className="olead">가게 대표 케이크를 고르거나, 원하는 사진을 올려 주세요.</p>
+          {sigs.length > 0 && (<>
+            {[['lettering', '레터링 · 주문 케이크'], ['plain', '일반 케이크']].map(([k, nm]) => {
+              const list = sigs.filter((g) => (g.kind === 'plain') === (k === 'plain'));
+              return list.length > 0 && (
+                <div key={k} className="sigsec">
+                  <div className="flbl" style={{ marginTop: 6 }}>{nm}{k === 'plain' && <span className="xs muted" style={{ fontWeight: 500 }}> · 사이즈와 픽업만 고르면 돼요</span>}</div>
+                  <div className="sigrow">
+                    {list.map((g) => (
+                      <button key={g.id} className={`sigcard ${o.sigId === g.id ? 'on' : ''}`} onClick={() => { setO((x) => applySig(x, g, sizesOK)); setStep(2); }}>
+                        <span className="im">{g.src ? <img src={g.src} alt="" loading="lazy" decoding="async" /> : <Icon n="cake" />}</span>
+                        <b>{g.name}</b>
+                        {g.price != null && <small>{won(g.price)}{g.kind !== 'plain' ? '~' : ''}</small>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="flbl">디자인 고르기 · 사진 올리기</div>
+          </>)}
           <div className="dgrid">
             {/* 원하는 사진으로 */}
             <div className={`dcard ${sel === 'photo' ? 'on' : ''}`}>
@@ -219,36 +273,52 @@ export default function OrderForm({ params, path }) {
           <div className="picked">
             <div className="pth">{pickSrc ? <img loading="lazy" decoding="async" src={pickSrc} alt="" /> : <CakeView o={view} />}</div>
             <div className="grow" style={{ minWidth: 0 }}>
-              <small>{o.pickId ? '고른 디자인' : o.pickName ? '다시 주문' : '내 사진으로'}</small>
-              <b>{o.pickName && o.pickId ? o.pickName : o.pickName || '원하는 사진'}</b>
-              <span>{sizeOf(o.size).name} · {optName(flavors, o.flavor)}</span>
+              <small>{o.sigId ? (plain ? '일반 케이크' : '대표 케이크') : o.pickId ? '고른 디자인' : o.pickName ? '다시 주문' : '내 사진으로'}</small>
+              <b>{o.pickName || '원하는 사진'}</b>
+              <span>{sizeOf(o.size).name}{plain ? '' : ` · ${optName(flavors, o.flavor)}`}</span>
             </div>
             {!letter && <button className="btn xs line" onClick={() => setStep(1)}>바꾸기</button>}
           </div>
           )}
           {letter && <div className="letnote"><b>레터링 주문</b><span>사진 속 케이크 그대로 만들고, 문구만 바꿔요.</span><button onClick={() => setLetter(false)}>커스텀으로 바꾸기</button></div>}
+          {plain && <div className="letnote"><b>일반 케이크</b><span>사이즈와 픽업만 고르면 주문돼요.</span></div>}
 
-          {!letter && (<>
+          {(!letter || plain) && (<>
           <div className="flbl">사이즈</div>
           <div className="g4">
-            {sizesOK.map((z) => <button key={z.id} className={`opt2 ${o.size === z.id ? 'on' : ''}`} onClick={() => set({ size: z.id })}>{z.name}<small>{z.cm}cm</small></button>)}
+            {sizesOK.map((z) => <button key={z.id} className={`opt2 ${o.size === z.id ? 'on' : ''}`} onClick={() => pickSize(z)}>{z.name}<small>{z.cm ? `${z.cm}cm` : z.price != null ? won(z.price) : ''}</small></button>)}
           </div>
-
+          </>)}
+          {!letter && !plain && (<>
           <div className="flbl">{rice ? '설기 맛' : '시트 맛'}</div>
           <div className="chips wrap">{flavors.map((f) => { const [a, b] = f.add[1] === 0 && store.menu?.flavors?.[f.id] == null ? [0, 0] : addOf(store, 'flavors', f.id, f.add, o.size); return <button key={f.id} className={`chip ${o.flavor === f.id ? 'on' : ''}`} onClick={() => set({ flavor: f.id, flavorName: f.custom ? f.name : undefined })}>{f.name}{plus(a, b)}</button>; })}</div>
           </>)}
 
-          <div className="flbl row" id="f-text"><span className="grow">레터링 문구</span><span className={`cnt2 ${tl > lim ? 'over' : ''}`}>{tl}/{lim}</span></div>
-          <input className="inp" maxLength={40} value={o.text} disabled={o.noText} placeholder="예) 다희야 생일 축하해" onChange={(e) => set({ text: e.target.value, noText: false, textOk: null })} />
-          {!o.noText && tl === 0 && <div className="chips" style={{ marginTop: 8 }}>{QUICK_TEXTS.slice(0, 6).map((t) => <button key={t} className="chip sm" onClick={() => set({ text: t, noText: false })}>{t}</button>)}</div>}
-          {tl > 0 && <div className="spell">한 글자씩 확인: <b>{[...o.text].map((c) => (c === ' ' ? '␣' : c)).join(' ')}</b>{tl > lim && <div style={{ color: 'var(--warn)', fontWeight: 700, marginTop: 4 }}>권장 {lim}자를 넘었어요. 글씨가 작아질 수 있어 사장님이 확인해요.</div>}
-            {/* 손님이 확인하면 종이 주문서 문구 옆에 '손님 확인' 도장이 찍힌다 */}
-            <button className={`spellok ${o.textOk ? 'on' : ''}`} onClick={() => set({ textOk: o.textOk ? null : new Date().toISOString() })}>{o.textOk ? <><Icon n="check" size="sm" />문구 확인 완료 · 사장님 주문서에 도장이 찍혀요</> : '한 글자씩 맞는지 확인했어요'}</button></div>}
-          {!o.noText && posList.length > 1 && (<>
-            <div className="flbl" style={{ marginTop: 14 }}>문구 위치</div>
-            <div className="chips wrap">{posList.map((p) => <button key={p.id} className={`chip ${(o.textPos || posList[0].id) === p.id ? 'on' : ''}`} onClick={() => set({ textPos: p.id })}>{p.name}{p.add ? plus(p.add, p.add) : ''}</button>)}</div>
+          {!plain && (<>
+          <div className="flbl" id="f-text">문구</div>
+          {plateOk && !o.noText && (
+            <div className="txwhere" role="radiogroup" aria-label="문구를 어디에 쓸까요">
+              {[['cake', '케이크에만'], ['plate', '판에만'], ['both', '둘 다']].map(([k, nm]) => <button key={k} type="button" role="radio" aria-checked={where === k} className={where === k ? 'on' : ''} onClick={() => set({ textWhere: k })}>{nm}</button>)}
+            </div>
+          )}
+          {wantCake && !o.noText && (<>
+            <div className="flbl row" style={{ marginTop: 8 }}><span className="grow">케이크 문구</span><span className={`cnt2 ${tl > lim ? 'over' : ''}`}>{tl}/{lim}</span></div>
+            <input className="inp" maxLength={40} value={o.text} placeholder="예) 다희야 생일 축하해" onChange={(e) => set({ text: e.target.value, noText: false, textOk: null })} />
+            {tl === 0 && <div className="chips" style={{ marginTop: 8 }}>{QUICK_TEXTS.slice(0, 6).map((t) => <button key={t} className="chip sm" onClick={() => set({ text: t, noText: false })}>{t}</button>)}</div>}
+            {tl > 0 && <div className="spell">한 글자씩 확인: <b>{[...o.text].map((c) => (c === ' ' ? '␣' : c)).join(' ')}</b>{tl > lim && <div style={{ color: 'var(--warn)', fontWeight: 700, marginTop: 4 }}>권장 {lim}자를 넘었어요. 글씨가 작아질 수 있어 사장님이 확인해요.</div>}
+              {/* 손님이 확인하면 종이 주문서 문구 옆에 '손님 확인' 도장이 찍힌다 */}
+              <button className={`spellok ${o.textOk ? 'on' : ''}`} onClick={() => set({ textOk: o.textOk ? null : new Date().toISOString() })}>{o.textOk ? <><Icon n="check" size="sm" />문구 확인 완료 · 사장님 주문서에 도장이 찍혀요</> : '한 글자씩 맞는지 확인했어요'}</button></div>}
+            {posList.length > 0 && (<>
+              <div className="flbl" style={{ marginTop: 14 }}>문구 위치</div>
+              <TextPos value={o} list={posList} onChange={set} />
+            </>)}
+          </>)}
+          {wantPlate && !o.noText && (<>
+            <div className="flbl row" style={{ marginTop: 12 }}><span className="grow">판 문구 <span className="xs muted" style={{ fontWeight: 500 }}>(케이크 아래 판에 써요{store.menu?.extras?.plate ? ` · +${won(store.menu.extras.plate)}` : ''})</span></span><span className="cnt2">{(o.plateText || '').length}/24</span></div>
+            <input className="inp" maxLength={24} value={o.plateText || ''} placeholder="예) 우리 예진공주의 생일 from. 친구들" onChange={(e) => set({ plateText: e.target.value })} />
           </>)}
           <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={o.noText} onChange={(e) => set({ noText: e.target.checked })} />문구 없이 주문할게요</label>
+          </>)}
 
           <div className="flbl row" id="f-pick">픽업<button type="button" className={`pcal-btn ${cal ? 'on' : ''}`} onClick={() => setCal(!cal)}><Icon n="calendar" size="sm" />{cal ? '달력 접기' : '달력으로 보기'}</button></div>
           <div className="dayrow">
@@ -277,19 +347,19 @@ export default function OrderForm({ params, path }) {
           {form.allergy !== false && <input className="inp" style={{ marginTop: 8 }} maxLength={60} value={o.allergy} onChange={(e) => set({ allergy: e.target.value })} placeholder="알레르기가 있으면 적어 주세요 (예: 견과류)" />}
 
           {/* 예전 주문서의 세부 항목은 접어 둔다 */}
-          <button className="morebtn" style={letter ? { display: 'none' } : undefined} onClick={() => setMore(!more)}>
-            <span className="grow"><b>더 꾸미기</b> <span className="xs muted">(선택) 크림 색 · 글씨 · 장식</span></span><Icon n={more ? 'down' : 'right'} size="sm" />
+          <button className="morebtn" style={letter || plain ? { display: 'none' } : undefined} onClick={() => setMore(!more)}>
+            <span className="grow"><b>{more ? '− 옵션 접기' : '+ 옵션 더 보기'}</b> <span className="xs muted">2단 · 시트 변경 · 크림 추가 · 초 추가 · 크림 색 · 장식</span></span><Icon n={more ? 'down' : 'right'} size="sm" />
           </button>
-          {more && !letter && (
+          {more && !letter && !plain && (
             <div className="fadeup">
+              {addons.length > 0 && <><div className="flbl">추가 옵션</div><div className="chips wrap">{addons.map((x) => <button key={x.id} className={`chip ${(o.addons || []).includes(x.id) ? 'on' : ''}`} onClick={() => toggleIn('addons', x.id)}>{x.name}{x.price ? ` +${won(x.price)}` : ''}</button>)}</div></>}
               <div className="flbl">겉 크림 색</div>
               <div className="swatches">{CREAMS.map((c) => { const known = store.menu?.creams?.[c.tone]; const [a, b] = c.tone === 'base' ? [0, 0] : known != null ? [known, known] : CREAM_ADD[c.tone]; return <button key={c.id} className={`sw ${o.cream === c.id ? 'on' : ''}`} onClick={() => set({ cream: c.id })}><i style={{ background: c.hex }} />{c.name}<small>{b === 0 ? '기본' : plus(a, b).trim()}</small></button>; })}</div>
               {!o.noText && form.fontChoice !== false && <><div className="flbl">글씨체</div><div className="chips wrap">{FONTS.map((f) => <button key={f.id} className={`chip ${o.font === f.id ? 'on' : ''}`} style={{ fontFamily: f.css }} onClick={() => set({ font: f.id })}>{f.name}</button>)}</div></>}
               {!o.noText && <><div className="flbl">글씨 색</div><div className="swatches">{TEXT_COLORS.map((c) => <button key={c.id} className={`sw ${o.textColor === c.id ? 'on' : ''}`} onClick={() => set({ textColor: c.id })}><i style={{ background: c.hex }} />{c.name}</button>)}</div></>}
               <div className="flbl">토핑 · 장식</div>
               <div className="chips wrap">{TOPPINGS.map((t) => { const [a, b] = addOf(store, 'toppings', t.id, t.add, o.size); return <button key={t.id} className={`chip ${o.toppings.includes(t.id) ? 'on' : ''}`} onClick={() => toggleIn('toppings', t.id)}>{t.name}{plus(a, b)}</button>; })}</div>
-              {form.extras !== false && <><div className="flbl">함께 받기</div><div className="chips wrap">{EXTRAS.filter((t) => t.id !== 'plate' || form.plateText !== false).map((t) => { const known = store.menu?.extras?.[t.id]; const [a, b] = known != null ? [known, known] : t.add; return <button key={t.id} className={`chip ${o.extras.includes(t.id) ? 'on' : ''}`} onClick={() => toggleIn('extras', t.id)}>{t.name}{b === 0 ? ' 무료' : plus(a, b)}</button>; })}</div></>}
-              {o.extras.includes('plate') && <input className="inp" style={{ marginTop: 8 }} maxLength={20} value={o.plateText} onChange={(e) => set({ plateText: e.target.value })} placeholder="판 문구 (예: Happy Day)" />}
+              {form.extras !== false && <><div className="flbl">함께 받기</div><div className="chips wrap">{EXTRAS.filter((t) => t.id !== 'plate').map((t) => { const known = store.menu?.extras?.[t.id]; const [a, b] = known != null ? [known, known] : t.add; return <button key={t.id} className={`chip ${o.extras.includes(t.id) ? 'on' : ''}`} onClick={() => toggleIn('extras', t.id)}>{t.name}{b === 0 ? ' 무료' : plus(a, b)}</button>; })}</div></>}
             </div>
           )}
 
@@ -313,16 +383,16 @@ export default function OrderForm({ params, path }) {
               </div>
             )}
           </div>
-          <div className="xs muted center" style={{ margin: '14px 0' }}>앱 금액은 모두 예상가예요. 최종 금액은 사장님이 주문을 받을 때 정해요</div>
+          <div className="xs muted center" style={{ margin: '14px 0' }}>{inApp ? '앱 금액은 예상가예요. 최종 금액은 사장님이 주문을 받을 때 정해요' : '아직 입점 전 가게라 예상 견적이에요. 최종 금액은 가게에 확인해요'}</div>
         </div>
       )}
 
+      {/* 하단 고정 바: 예상가 + 버튼 하나 (빈 칸이 있으면 'n개 더 채워 주세요' → 누르면 그 칸으로) */}
       <div className="stickybar ordbar">
-        <div className="pp">예상가 · 최종 금액은 사장님이 정해요<b>약 {won(est.lo)}</b></div>
         {step === 1
-          ? <button className="btn pri grow" disabled={!sel} onClick={() => setStep(2)}>{sel ? '이 디자인으로 계속' : '디자인을 골라 주세요'}</button>
-          : need.length ? <button className="btn pri grow" style={{ opacity: 0.85, fontSize: 14.5 }} onClick={goNeed}>{need.length > 1 ? `${need.length}개 더 채워 주세요` : `${need[0][1]} 남았어요`}</button>
-          : <button className="btn pri grow" onClick={send}>{inApp ? '요청서 보내기' : '주문서 완성하기'}</button>}
+          ? <button className="btn pri grow" disabled={!sel} onClick={() => setStep(2)}>{sel ? `약 ${wonKo(est.lo)} · 다음` : '케이크를 골라 주세요'}</button>
+          : need.length ? <button className="btn pri grow" style={{ opacity: 0.88 }} onClick={goNeed}>{need.length}개 더 채워 주세요</button>
+          : <button className="btn pri grow" onClick={send}>약 {wonKo(est.lo)} · {inApp ? '다음' : '주문서 완성'}</button>}
       </div>
 
       <AIStudio open={!!studio} onClose={() => setStudio(null)} inputs={studio?.inputs} opts={o} onUse={putRef} useLabel="이 사진으로 주문하기" sketchTexts={sketchTexts} />

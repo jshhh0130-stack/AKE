@@ -20,7 +20,10 @@ export const SIZES = [
   { id: 'h2', name: '2호', cm: 18, serves: '4~6인', limit: 18, R: 102, H: 58 },
   { id: 'h3', name: '3호', cm: 21, serves: '6~8인', limit: 22, R: 110, H: 62 },
 ];
-export const sizeOf = (id) => SIZES.find((s) => s.id === id) || (id === 'dosirak' ? SIZES[0] : SIZES[1]);
+// 사장님이 직접 추가한 사이즈 (menu.customSizes · id 는 'cs-…') — 가게 정보를 읽을 때 registerSizes 로 알려 준다
+const EXTRA_SIZES = new Map();
+export const registerSizes = (list = []) => { for (const z of list || []) if (z?.id) EXTRA_SIZES.set(z.id, { limit: 15, R: 92, H: 54, serves: '', ...z, cm: z.cm || '' }); };
+export const sizeOf = (id) => SIZES.find((s) => s.id === id) || EXTRA_SIZES.get(id) || (String(id || '').startsWith('cs-') ? { id, name: '가게 사이즈', cm: '', limit: 15, R: 92, H: 54 } : id === 'dosirak' ? SIZES[0] : SIZES[1]);
 // 크기에 따라 커지는 추가금 배율 (사월 레터링 케이크 가격표: 도시락·1호·2호 추가금이 대략 1 : 2 : 3)
 export const SIZE_MULT = { mini: 0.7, h1: 1, h2: 1.3, h3: 1.6 };
 

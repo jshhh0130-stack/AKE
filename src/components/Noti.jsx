@@ -43,8 +43,8 @@ export function NotiSettings({ role }) {
   const set = st.notiSet?.[role] || {};
   const upd = (k, v) => setState((s) => ({ ...s, notiSet: { ...s.notiSet, [role]: { ...s.notiSet[role], [k]: v } } }));
   const rows = role === 'o'
-    ? [['status', '주문 알림', '새 주문 · 수정 요청 · 취소'], ['proof', '시안 알림', '손님의 시안 승인 · 수정 요청'], ['chat', '메시지 알림', '손님이 보낸 메시지']]
-    : [['status', '주문 상태 알림', '확정 · 제작 · 픽업 준비'], ['proof', '시안 도착 알림', '사장님이 보낸 제작 전 시안'], ['chat', '메시지 알림', '사장님이 보낸 메시지']];
+    ? [['status', '주문 알림', '새 주문 · 수정 요청 · 결제 · 내일 픽업 · 3시간 전'], ['proof', '시안 알림', '손님의 시안 승인 · 수정 요청'], ['chat', '메시지 알림', '손님이 보낸 메시지']]
+    : [['status', '주문 상태 알림', '확정 · 결제 · 제작 · 다 됐어요 · 하루 전 · 3시간 전'], ['proof', '시안 도착 알림', '사장님이 보낸 제작 전 시안'], ['chat', '메시지 알림', '사장님이 보낸 메시지']];
   return (
     <div>
       <div className="b small" style={{ marginBottom: 4 }}>알림 설정 <span className="xs muted">({role === 'o' ? '사장님' : '고객'})</span></div>
@@ -58,6 +58,7 @@ export function NotiSettings({ role }) {
             if (p === 'granted') { upd('browser', true); toast('휴대폰 알림을 켰어요'); } else toast(p === 'unsupported' ? '이 기기는 알림창을 지원하지 않아요. 홈 화면에 앱을 설치하면 쓸 수 있어요' : '알림이 차단돼 있어요. 브라우저 설정에서 허용해 주세요', 4000);
           }} /></div>
       </div>
+      <div className="xs muted" style={{ marginTop: 6 }}>지금은 앱 안 알림이에요. 문자 알림은 준비 중이에요.</div>
     </div>
   );
 }

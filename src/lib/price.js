@@ -5,7 +5,7 @@
 import { BENCH, SIZE_MULT, SHAPES, DESIGNS, FLAVORS, RICE_FLAVORS, CREAM_ADD, TOPPINGS, EXTRAS, LONG_TEXT_ADD, sizeOf, creamOf, designOf, styleName } from '../data/catalog.js';
 import { round500, textLen, fmtDate } from './util.js';
 import { dayStatus, leadDaysOf } from './stores.js';
-import { textLimitOf, textPosName } from './shopMenu.js';
+import { textLimitOf, textPosName, addonsOf } from './shopMenu.js';
 
 const r5 = (n) => round500(n);
 
@@ -24,7 +24,10 @@ export function estimate(store, o) {
 
   // 1) 기본가
   const sName = sizeOf(size).name;
-  if (menu) {
+  const cs = (menu?.customSizes || []).find((z) => z.id === size);
+  if (o.plainPrice != null) add(o.pickName || '일반 케이크', o.plainPrice); // 일반 케이크: 사장님이 정한 값 그대로
+  else if (cs) add(`${cs.name} 기본`, cs.price || 0);
+  else if (menu) {
     const p = menu.sizes?.[size];
     if (p != null) add(`${sName} 기본`, p);
     else { const [a, b] = BENCH[size]; add(`${sName} 기본 (가격표에 없음 · 평균)`, a, b, { warn: true }); }
@@ -84,6 +87,9 @@ export function estimate(store, o) {
     const known = menu?.extras?.[id];
     if (known != null) { add(t.name, known); } else if (t.add[1] > 0) add(t.name, t.add[0], t.add[1]);
   }
+  // 8) 추가 옵션 (2단 · 시트 변경 · 크림 추가 · 초 추가 · 가게가 직접 추가한 것)
+  const ads = addonsOf(store);
+  for (const id of o.addons || []) { const x = ads.find((y) => y.id === id); if (x) { if (x.guess && !menu) add(x.name, r5(x.price * 0.8), r5(x.price * 1.3)); else add(x.name, x.price); } }
   lo = r5(lo); hi = r5(hi);
   const exact = basis === 'menu' && lines.every((l) => l.lo === l.hi);
   return { lo, hi: exact ? lo : hi, exact, basis, lines };

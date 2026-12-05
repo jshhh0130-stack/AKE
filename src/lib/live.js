@@ -19,10 +19,11 @@ const custLink = (o) => `/c/order/${o.id}`, ownLink = (o) => `/o/order/${o.id}`;
 const evBody = (order, ev) => { const t = evText(ev, order).split('\n')[0]; return t.length > 46 ? t.slice(0, 45) + '…' : t; };
 
 function notifyFor(order, ev, role) {
-  const [kind, title] = notiOf(ev);
+  const [kind, title] = notiOf(ev, role, order);
   if (ev.t === 'img' && ev.key !== 'ref' && !String(ev.key).startsWith('chat')) return; // 시안 사진은 뒤따르는 '시안' 이벤트가 알림
-  if (role === 'o') notify('o', kind, `${title} · ${maskName(order.customer?.name)}`, evBody(order, ev) || order.id, ownLink(order));
-  else notify('c', kind, `${title} · ${order.storeName}`, evBody(order, ev) || order.id, custLink(order));
+  if (role === 'o') notify('o', kind, title.includes('○○님') ? title : `${title} · ${maskName(order.customer?.name)}`, evBody(order, ev) || order.id, ownLink(order));
+  // 확정되면 손님 알림을 누를 때 결제 화면이 열린다
+  else notify('c', kind, `${title} · ${order.storeName}`, evBody(order, ev) || order.id, ['approve', 'auto', 'accept'].includes(ev.t) && order.status === 'confirmed' ? `/c/pay/${order.id}` : custLink(order));
 }
 
 // 보내기 (실패하면 보관했다가 다시 시도)

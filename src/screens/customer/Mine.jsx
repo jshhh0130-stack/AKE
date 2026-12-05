@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { CustomerTabBar } from '../../components/TabBar.jsx';
 import { HomeButton } from '../../components/Logo.jsx';
-import { CakeView, Header, Empty, StatusTag, toast } from '../../components/ui.jsx';
+import { CakeView, Header, Empty, StatusTag, toast, Sheet, Portal } from '../../components/ui.jsx';
 import { NotiSettings } from '../../components/Noti.jsx';
 import { LogoBadge } from '../../components/Logo.jsx';
 import { useApp, setState } from '../../lib/state.js';
@@ -12,8 +12,9 @@ import { getStores, mapLinks, shopToStore } from '../../lib/stores.js';
 import { kakaoKeyOf } from '../../lib/kakao.js';
 import OrderThumb from '../../components/OrderThumb.jsx';
 import { DoneRing } from '../../components/HandDrawn.jsx';
-import { needsPay } from '../OrderRoom.jsx';
-import { STATUS, ACTIVE, unreadOf, evText, applyEvent, mkEvent } from '../../lib/orders.js';
+import { needsPay, Steps, reorder } from '../OrderRoom.jsx';
+import OrderPaper from '../../components/OrderPaper.jsx';
+import { STATUS, ACTIVE, LIVE, unreadOf, evText, applyEvent, mkEvent } from '../../lib/orders.js';
 import { estimate, ruleCheck } from '../../lib/price.js';
 import { orderLink, giftLink } from '../../lib/share.js';
 import { orderView, orderText } from '../../lib/ordertext.js';
@@ -34,6 +35,7 @@ export function OrderDone({ params }) {
   const [link, setLink] = useState(null);
   // 주문 카드 사진 (11/29 준희 추가): 주문서를 사진 한 장으로 → 가게 카톡·인스타에 사진으로 보내면 사장님이 에이크에 올려 주문서가 바로 생김
   const [card, setCard] = useState(null);
+  const [paper, setPaper] = useState(false); // 주문서 다시 보기
   useEffect(() => { let on = true; if (order) makeOrderCard(order).then((u) => { if (on) setCard(u); }).catch(() => {}); return () => { on = false; }; }, [order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!order) return <div className="screen"><Header title="주문" fallback="/c" /><Empty icon="receipt">주문을 찾을 수 없어요.</Empty></div>;
   const store = getStores(st).find((s) => s.id === order.storeId);
@@ -63,7 +65,8 @@ export function OrderDone({ params }) {
           <DoneRing />
           <div className="pic"><OrderThumb order={order} /></div>
         </div>
-        <h2 className="donet">{ext ? '주문서가 완성됐어요' : auto ? '주문이 바로 확정됐어요!' : <>{order.storeName} 사장님께<br />주문서를 전송했어요!</>}</h2>
+        <h2 className="donet">주문서가 완성됐어요</h2>
+        {!ext && <div className="donesteps"><Steps order={order} /></div>}
         <p className="dones">
           {!ext && <>{DONE_LINES[(st.orders.length || 0) % DONE_LINES.length]}<br /></>}
           {ext ? <>이 가게는 아직 에이크 입점 전이에요.<br />완성된 주문서를 가게 카톡·인스타로 그대로 보내 주세요.</>
@@ -83,12 +86,10 @@ export function OrderDone({ params }) {
         </div>
         )}
         <div style={{ flex: 1, minHeight: 22 }} />
-        {!ext && (
-          <div className="btns donebtns">
-            <button className="btn line" onClick={() => nav('/c/orders', { replace: true })}>주문 내역</button>
-            <button className="btn pri" onClick={() => nav(`/c/order/${order.id}`, { replace: true })}>사장님과 대화</button>
-          </div>
-        )}
+        <div className="btns donebtns">
+          <button className="btn line" onClick={() => setPaper(true)}><Icon n="receipt" size="sm" />주문서 다시 보기</button>
+          {!ext && <button className="btn pri" onClick={() => nav(`/c/order/${order.id}`, { replace: true })}><Icon n="chat" size="sm" />대화방 가기</button>}
+        </div>
         <div className="col donemore" style={{ marginTop: 10 }}>
           {ext ? (<>
             <button className="btn pri block" disabled={!card} onClick={async () => { const r = await shareCard(card, order); if (r === 'saved') toast('주문 카드 사진을 저장했어요. 가게 카톡·인스타 DM에 사진으로 보내 주세요', 3400); }}><Icon n="share" size="sm" /> 주문 카드 사진으로 보내기</button>
@@ -103,6 +104,7 @@ export function OrderDone({ params }) {
         </div>
         <div style={{ height: 24 }} />
       </div>
+      <Portal><Sheet open={paper} onClose={() => setPaper(false)} title="주문서 다시 보기"><OrderPaper order={order} /></Sheet></Portal>
     </div>
   );
 }
@@ -159,11 +161,12 @@ export function MyOrders({ path = '' }) {
             <div key={o.id} className="ocard cord" role="button" tabIndex={0} onClick={() => nav(`/c/order/${o.id}`)}>
               <div className="th"><OrderThumb order={o} badge /></div>
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="t1"><span className="grow">{o.storeName}</span>{pay ? <span className="tag quoted">금액 확정 · 결제 대기</span> : <StatusTag status={o.status} paid={o.paid} />}</div>
+                <div className="t1"><span className="grow">{o.storeName}</span>{pay ? <span className="tag quoted">확정 · 결제 방법 고르기</span> : <StatusTag status={o.status} paid={o.paid} />}</div>
                 <div className="t2">{mdDate(o.o.date)} {o.o.time} · {sizeOf(o.o.size).name} ·<b style={{ color: 'var(--ink)' }}>{o.finalPrice != null ? won(o.finalPrice) : `약 ${range(o.est?.lo, o.est?.hi, true)}`}</b></div>
                 <div className="lastmsg">{un > 0 && <span className="un">{un}</span>}<span>{last ? `${last.by === 'o' ? `${o.storeName}: ` : last.by === 's' ? '' : '나: '}${evText(last, o).split('\n')[0]}` : ''}</span><small>{last ? ago(last.at) : ''}</small></div>
-                {pay && <button className="paylink" onClick={(e) => { e.stopPropagation(); nav(`/c/pay/${o.id}`); }}>{won(o.finalPrice)} 결제하기 →</button>}
-                {!pay && ['confirmed', 'proof', 'making', 'ready'].includes(o.status) && <button className="mtalk" onClick={(e) => { e.stopPropagation(); nav(`/c/order/${o.id}?chat=1`); }}>주문 확정 · 사장님과 톡방 →</button>}
+                {pay && <button className="paylink" onClick={(e) => { e.stopPropagation(); nav(`/c/pay/${o.id}`); }}>{won(o.finalPrice)} 결제 방법 고르기 →</button>}
+                {!pay && LIVE.includes(o.status) && <button className="mtalk" onClick={(e) => { e.stopPropagation(); nav(`/c/order/${o.id}?chat=1`); }}>사장님과 대화 →</button>}
+                {tab === 'past' && o.status !== 'external' && <button className="mtalk" onClick={(e) => { e.stopPropagation(); reorder(o); }}>다시 주문 →</button>}
               </div>
             </div>
           );

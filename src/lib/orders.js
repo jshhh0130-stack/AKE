@@ -4,28 +4,45 @@ import { estimate, ruleCheck, verdictOf } from './price.js';
 import { setState, getState } from './state.js';
 import { orderNo, today, addDays, ymd, rng, pick, won, fmtDate } from './util.js';
 import { canOrderInApp, shopToStore } from './stores.js';
-import { QUICK_TEXTS, sizeOf, designOf, creamOf, optName, TEXT_COLORS, FONTS } from '../data/catalog.js';
+import { QUICK_TEXTS, sizeOf, designOf, creamOf, optName, TEXT_COLORS, FONTS, FLAVORS, RICE_FLAVORS } from '../data/catalog.js';
 import { SAMPLE_PORTFOLIO } from '../data/examples.js';
 import { askUnread } from './asks.js';
+import { textPosLine, ADDONS } from './shopMenu.js';
 
+// 진행 5단계: 요청 → 확정 → 결제 → 제작 → 픽업 (step 은 0부터: 0 요청 · 1 확정 · 2 결제 · 3 제작 · 4 픽업)
+// paying = 손님이 결제 방법을 골랐다(현금 이체 '입금했어요' 또는 '픽업 때 카드') · paid = 입금 확인(제작 시작 전)
+export const STEPS = ['요청', '확정', '결제', '제작', '픽업'];
 export const STATUS = {
-  requested: { name: '사장님 확인 중', tone: 'warn', step: 1 },
-  change: { name: '수정 제안 도착', tone: 'warn', step: 1 },
-  confirmed: { name: '주문 확정', tone: 'ok', step: 2 },
-  proof: { name: '시안 확인 요청', tone: 'warn', step: 2 },
+  requested: { name: '사장님 확인 중', tone: 'warn', step: 0 },
+  change: { name: '수정 제안 도착', tone: 'warn', step: 0 },
+  confirmed: { name: '주문 확정 · 결제 방법 고르기', tone: 'ok', step: 1 },
+  paying: { name: '결제 대기', tone: 'warn', step: 2 },
+  paid: { name: '입금 확인', tone: 'ok', step: 2 },
+  proof: { name: '시안 확인 요청', tone: 'warn', step: 3 },
   making: { name: '제작 중', tone: 'ok', step: 3 },
   ready: { name: '픽업 대기', tone: 'ok', step: 4 },
   done: { name: '픽업 완료', tone: 'mute', step: 5 },
-  declined: { name: '주문 불가', tone: 'danger', step: 0 },
-  canceled: { name: '취소됨', tone: 'mute', step: 0 },
-  external: { name: '가게에 직접 전달', tone: 'mute', step: 1 },
+  declined: { name: '주문 불가', tone: 'danger', step: -1 },
+  canceled: { name: '취소됨', tone: 'mute', step: -1 },
+  external: { name: '가게에 직접 전달', tone: 'mute', step: 0 },
 };
-export const OWNER_NAME = { requested: '새 요청', change: '손님 답 기다림', confirmed: '확정', proof: '시안 확인 중', making: '제작 중', ready: '픽업 대기', done: '완료', declined: '거절', canceled: '취소' };
-export const ACTIVE = ['requested', 'change', 'confirmed', 'proof', 'making', 'ready'];
-export const SALES = ['confirmed', 'proof', 'making', 'ready', 'done'];
-const NEXT = { confirmed: 'making', making: 'ready', ready: 'done' };
+// 지금 몇 단계인지 (수정 제안을 주고받는 중이면 제안 전 단계)
+export const stepOf = (o) => { const s = o?.status === 'change' ? o.changeFrom || 'requested' : o?.status; return STATUS[s]?.step ?? 0; };
+export const OWNER_NAME = { requested: '새 요청', change: '수정 주고받는 중', confirmed: '확정 · 결제 전', paying: '결제 확인 필요', paid: '입금 확인', proof: '시안 확인 중', making: '제작 중', ready: '픽업 대기', done: '완료', declined: '거절', canceled: '취소' };
+// 확정 뒤 픽업 전까지 (진행 중인 주문)
+export const LIVE = ['confirmed', 'paying', 'paid', 'proof', 'making', 'ready'];
+export const ACTIVE = ['requested', 'change', ...LIVE];
+export const SALES = [...LIVE, 'done'];
+const NEXT = { paid: 'making', making: 'ready', ready: 'done' };
 export const nextStatus = (s) => NEXT[s];
-export const NEXT_LABEL = { confirmed: '제작 시작', making: '픽업 준비 완료', ready: '픽업 완료' };
+export const NEXT_LABEL = { paid: '제작 시작', making: '픽업 준비 완료', ready: '픽업 완료' };
+export const PAY_NAME = { transfer: '현금 이체', card: '카드(픽업 때)' };
+// 옛 상태 값을 새 단계로 (예전에 저장된 주문: 확정 + 예약금 입금 = '입금 확인')
+export function upgradeOrder(o) {
+  if (!o || typeof o !== 'object') return o;
+  if (o.status === 'confirmed' && o.paid && !o.payMethod) return { ...o, status: 'paid' };
+  return o;
+}
 
 const evId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const mkEvent = (t, by, payload = {}) => ({ id: evId(), t, by, at: new Date().toISOString(), ...payload });
@@ -36,15 +53,30 @@ export function applyEvent(o, ev) {
   const n = { ...o, ev: [...(o.ev || []), ev].sort((a, b) => a.at.localeCompare(b.at)) };
   switch (ev.t) {
     case 'auto': case 'approve': n.status = 'confirmed'; n.finalPrice = ev.price ?? n.est?.lo ?? null; n.proposedPrice = null; break;
-    case 'change': n.status = 'change'; n.proposedPrice = ev.price ?? null; n.proposedPatch = ev.patch || null; break;
+    // 수정 제안: 사장님·손님 누구나 보낼 수 있고, 상대가 '이대로 확정'하면 그 안으로 확정된다 (주고받은 횟수 = round)
+    case 'change':
+      n.changeFrom = o.status === 'change' ? o.changeFrom || 'requested' : o.status;
+      n.status = 'change'; n.proposedPrice = ev.price ?? null; n.proposedEst = ev.est || null; n.proposedPatch = ev.patch || null; n.proposedBy = ev.by || 'o'; n.changeRound = (o.changeRound || 0) + 1;
+      break;
     case 'decline': n.status = 'declined'; break;
-    case 'accept': n.status = 'confirmed'; n.finalPrice = n.proposedPrice ?? n.finalPrice ?? n.est?.lo ?? null; n.proposedPrice = null; if (n.proposedPatch) n.o = { ...n.o, ...n.proposedPatch }; n.proposedPatch = null; break; // 사장님 수정 제안을 손님이 받으면 주문 내용도 그대로 바뀐다
+    case 'accept': { // 상대가 보낸 마지막 안을 확정 → 주문 내용·금액이 그대로 바뀐다
+      const from = o.changeFrom || 'requested';
+      n.status = ['requested', 'change', 'external'].includes(from) ? 'confirmed' : from;
+      n.finalPrice = n.proposedPrice ?? (n.proposedEst && !n.finalPrice ? n.proposedEst.lo : null) ?? n.finalPrice ?? n.est?.lo ?? null; n.proposedPrice = null;
+      if (n.proposedEst) n.est = n.proposedEst;
+      if (n.proposedPatch) n.o = { ...n.o, ...n.proposedPatch };
+      n.proposedPatch = null; n.proposedEst = null; n.proposedBy = null; n.changeFrom = null;
+      break;
+    }
+    // 결제 (실제 결제는 하지 않음): 손님이 방법을 고른다 → 사장님이 입금 확인 · 제작 시작
+    case 'paymethod': n.payMethod = ev.method; if (ev.method === 'card' || ev.sent) n.status = 'paying'; break;
+    case 'payok': n.status = 'making'; n.paid = n.payMethod !== 'card'; break;
     case 'revise': n.o = { ...n.o, ...(ev.patch || {}) }; if (ev.est) n.est = ev.est; n.prevPrice = n.finalPrice ?? n.prevPrice ?? null; n.finalPrice = null; n.status = 'requested'; break;
     case 'proof': n.status = 'proof'; n.proofImg = ev.img || null; n.needProof = false; break;
     case 'proofok': n.status = 'making'; break;
-    case 'prooffix': n.status = 'confirmed'; n.needProof = true; break;
+    case 'prooffix': n.status = 'making'; n.needProof = true; break;
     case 'advance': if (ev.to) n.status = ev.to; break;
-    case 'paid': n.paid = !!ev.paid; break;
+    case 'paid': n.paid = !!ev.paid; if (n.paid && n.status === 'confirmed') n.status = 'paid'; break;
     case 'cancel': n.status = 'canceled'; break;
     case 'review': n.review = { stars: ev.stars, text: ev.text, at: ev.at }; break;
     case 'img': n.imgs = { ...(n.imgs || {}), [ev.key]: ev.d }; n.ev = n.ev.filter((e) => e.id !== ev.id).concat([{ id: ev.id, t: 'img', by: ev.by, at: ev.at, key: ev.key }]).sort((a, b) => a.at.localeCompare(b.at)); break;
@@ -60,14 +92,16 @@ export function evText(ev, o) {
     case 'request': return o?.gift ? `${o.gift.to}님께 보내는 선물 주문서를 보냈어요` : '주문 요청서를 보냈어요';
     case 'auto': return `사장님이 정해 둔 규칙 안이라 바로 확정됐어요 · ${p(ev.price)}`;
     case 'approve': return ev.msg || `주문되었습니다 · 최종 ${p(ev.price)}`;
-    case 'change': return `${ev.msg || '이렇게 바꾸면 가능해요.'}${ev.changes?.length ? `\n바뀌는 점: ${ev.changes.map((c) => `${c.k} ${c.from} → ${c.to}`).join(', ')}` : ''}${ev.price != null ? `\n최종 금액 ${p(ev.price)}` : ''}`;
+    case 'change': return `${ev.by === 'c' ? '손님이 주문서 수정을 요청했어요. 확인해 주세요' : '사장님이 주문서를 고쳤어요. 확인해 주세요'}${ev.msg ? `\n“${ev.msg}”` : ''}${ev.changes?.length ? `\n바뀌는 점: ${ev.changes.map((c) => `${c.k} ${c.from} → ${c.to}`).join(', ')}` : ''}${ev.price != null ? `\n최종 금액 ${p(ev.price)}` : ''}`;
     case 'decline': return ev.msg || '죄송해요, 이번 주문은 어려워요.';
-    case 'accept': return '수정 제안을 수락했어요. 이대로 확정해 주세요!';
+    case 'accept': return ev.by === 'o' ? '사장님이 고친 주문서로 확정했어요' : '고친 주문서로 확정했어요';
+    case 'paymethod': return ev.method === 'card' ? '픽업할 때 카드로 결제할게요' : ev.sent ? '현금 이체로 입금했어요' : '현금 이체로 낼게요';
+    case 'payok': return o?.payMethod === 'card' ? '제작을 시작할게요 (결제는 픽업 때 카드로)' : '입금이 확인됐어요. 제작을 시작할게요';
     case 'revise': return `주문 내용을 바꾸고 싶어요${ev.summary ? ` — ${ev.summary}` : ''}${ev.msg ? `\n${ev.msg}` : ''}`;
     case 'proof': return ev.msg || '제작 전 시안이에요. 확인 부탁드려요!';
     case 'proofok': return '시안 좋아요! 이대로 만들어 주세요';
     case 'prooffix': return `시안 수정 부탁드려요${ev.tags?.length ? ` — ${ev.tags.join(', ')}` : ''}${ev.msg ? `\n${ev.msg}` : ''}`;
-    case 'advance': return { making: '제작을 시작했어요', ready: '케이크가 준비됐어요! 픽업 시간에 맞춰 오세요', done: '픽업 완료 · 맛있게 드세요!' }[ev.to] || '';
+    case 'advance': return { making: '제작을 시작할게요', ready: `케이크가 다 됐어요.${o?.o?.time ? ` ${o.o.time}에 오세요` : ' 픽업하러 오세요'}`, done: '픽업 완료 · 맛있게 드세요!' }[ev.to] || '';
     case 'paid': return ev.by === 'c' ? `${ev.method || '간편결제'}로 ${p(ev.amount)} 결제했어요 (체험용 가상 결제)` : ev.paid ? '예약금 입금을 확인했어요. 고맙습니다!' : '입금 확인을 취소했어요';
     case 'cancel': return '주문을 취소했어요';
     case 'review': return `후기를 남겼어요 ${'★'.repeat(ev.stars || 5)}`;
@@ -77,14 +111,28 @@ export function evText(ev, o) {
     default: return '';
   }
 }
-export const isSystemish = (ev) => ['auto', 'advance', 'paid', 'request', 'cancel', 'review', 'accept', 'proofok', 'kakao'].includes(ev.t);
+export const isSystemish = (ev) => ['auto', 'advance', 'paid', 'request', 'cancel', 'review', 'accept', 'proofok', 'kakao', 'paymethod', 'payok'].includes(ev.t);
 const NOTI = { // 이벤트 → [알림 종류, 제목]
   request: ['status', '새 주문 요청'], auto: ['status', '주문 자동 확정'], approve: ['status', '주문되었습니다'], change: ['status', '사장님 수정 제안'], decline: ['status', '주문이 어렵대요'],
   accept: ['status', '손님이 제안을 수락했어요'], revise: ['status', '손님이 주문 수정을 요청했어요'], proof: ['proof', '시안이 도착했어요'], proofok: ['proof', '손님이 시안을 승인했어요'], prooffix: ['proof', '손님이 시안 수정을 요청했어요'],
   advance: ['status', '주문 진행 소식'], paid: ['status', '입금 확인'], cancel: ['status', '손님이 주문을 취소했어요'], review: ['status', '새 후기'], msg: ['chat', '새 메시지'], img: ['chat', '사진이 도착했어요'],
 };
-const ADV = { making: '제작을 시작했어요', ready: '케이크가 준비됐어요! 픽업하러 오세요', done: '픽업 완료 · 맛있게 드세요' };
-export const notiOf = (ev) => (ev.t === 'advance' && ADV[ev.to] ? ['status', ADV[ev.to]] : NOTI[ev.t] || ['status', '주문 소식']);
+const ADV = { making: '제작을 시작할게요', ready: '케이크가 다 됐어요', done: '픽업 완료 · 맛있게 드세요' };
+// 알림 제목 (받는 사람에 따라 다르게): role = 'c' 손님 | 'o' 사장님
+export function notiOf(ev, role, o) {
+  const who = o?.customer?.name ? `${o.customer.name.slice(0, 1)}○○님` : '손님';
+  if (['approve', 'auto', 'accept'].includes(ev.t)) {
+    const conf = !o || ['confirmed', 'requested', 'change'].includes(o.status);
+    if (role === 'c') return ['status', conf ? '주문이 확정됐어요 · 결제 방법을 골라 주세요' : '고친 주문서로 확정됐어요'];
+    return ['status', ev.t === 'accept' ? `${who}이 고친 주문서로 확정했어요` : '주문이 확정됐어요'];
+  }
+  if (ev.t === 'change') return ['status', ev.by === 'c' ? '손님이 주문서 수정을 요청했어요. 확인해 주세요' : '사장님이 주문서를 고쳤어요. 확인해 주세요'];
+  if (ev.t === 'paymethod') return ['status', ev.method === 'card' ? `${who}이 카드(픽업 때)를 골랐어요` : ev.sent ? `${who}이 입금했대요` : `${who}이 현금 이체를 골랐어요`];
+  if (ev.t === 'payok') return ['status', o?.payMethod === 'card' ? '제작을 시작할게요' : '입금이 확인됐어요. 제작을 시작할게요'];
+  if (ev.t === 'advance' && ev.to === 'ready') return ['status', `케이크가 다 됐어요${o?.o?.time ? `. ${o.o.time}에 오세요` : ''}`];
+  if (ev.t === 'advance' && ADV[ev.to]) return ['status', ADV[ev.to]];
+  return NOTI[ev.t] || ['status', '주문 소식'];
+}
 
 // 이 기기에서 그 주문의 손님/사장님 역할을 맡고 있나?
 export const sideOf = (o, s = getState()) => ({ c: !!o.mine, o: !!s.shop && s.shop.id === o.storeId });
@@ -149,6 +197,10 @@ export function changeList(before, patch) {
   if (patch.size) add('크기', sizeOf(before.size).name, sizeOf(patch.size).name);
   if (patch.design) add('디자인', designOf(before.design).name, designOf(patch.design).name);
   if (patch.plateText != null) add('판 문구', before.plateText || '없음', patch.plateText || '없음');
+  if (['textPos', 'textSpot', 'textSize', 'textShape', 'plateSide'].some((k) => k in patch)) add('문구 위치', textPosLine(before) || '윗면', textPosLine({ ...before, ...patch }) || '윗면');
+  if (patch.flavor && patch.flavor !== before.flavor) add('맛', before.flavorName || optName([...FLAVORS, ...RICE_FLAVORS], before.flavor), patch.flavorName || optName([...FLAVORS, ...RICE_FLAVORS], patch.flavor));
+  if (patch.addons) { const nm = (l) => (l || []).map((id) => ADDONS.find((a) => a.id === id)?.name || id).join(', ') || '없음'; add('추가 옵션', nm(before.addons), nm(patch.addons)); }
+  if (patch.request != null) add('메모', before.request || '없음', patch.request || '없음');
   if (patch.date || patch.time) add('픽업', `${fmtDate(before.date)} ${before.time}`, `${fmtDate(patch.date || before.date)} ${patch.time || before.time}`);
   return out;
 }

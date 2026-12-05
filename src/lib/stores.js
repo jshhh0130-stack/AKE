@@ -1,6 +1,6 @@
 // 가게 목록 합치기(공개 정보 + 입점 가게) · 거리 · 찾기 조건 · 추천 순위 · 주문 가능 날짜
 import seed from '../data/stores.json';
-import { BENCH, PLACES } from '../data/catalog.js';
+import { BENCH, PLACES, registerSizes } from '../data/catalog.js';
 import { PICKS } from '../data/picks.js';
 import { parseClosed, parseHours, slots, parseYmd, today } from './util.js';
 
@@ -61,6 +61,8 @@ const withK = (s) => {
 };
 
 export function getStores(state) {
+  registerSizes(state.shop?.menu?.customSizes);
+  for (const p of Object.values(state.partners || {})) registerSizes(p?.menu?.customSizes);
   const map = new Map(SEED.map((s) => [s.id, withK(s)]));
   for (const x of kOverlay.extra) if (!map.has(x.id)) map.set(x.id, x);
   // 주문 링크·QR로 알게 된 입점 가게 (같은 가게의 공개 정보 위에 덮어씀)

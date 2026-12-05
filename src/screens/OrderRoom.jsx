@@ -7,7 +7,9 @@ import { useApp, patchShop } from '../lib/state.js';
 import { nav, queryOf } from '../lib/router.js';
 import { getStores, shopToStore, mapLinks, dayStatus, slotsOf, canOrderInApp, isPeak, depositOf } from '../lib/stores.js';
 import { estimate, ruleCheck, verdictOf } from '../lib/price.js';
-import { act, evText, markSeen, STATUS, nextStatus, NEXT_LABEL, diffSummary, changeList, isSystemish } from '../lib/orders.js';
+import { act, evText, markSeen, changeList, isSystemish, STEPS, stepOf, LIVE, PAY_NAME } from '../lib/orders.js';
+import { flavorsOf, addonsOf, sizesOf, textPosOf } from '../lib/shopMenu.js';
+import TextPos from '../components/TextPos.jsx';
 import { readLink } from '../lib/notify.js';
 import { liveStatus, onLiveStatus } from '../lib/live.js';
 import { orderView, orderText, decoList, flavorName, pickupNotice } from '../lib/ordertext.js';
@@ -19,34 +21,42 @@ import OrderThumb from '../components/OrderThumb.jsx';
 import { PaidCake } from '../components/HandDrawn.jsx';
 import OrderPaper from '../components/OrderPaper.jsx';
 
-const STEPS = ['요청', '확인', '확정', '제작', '픽업'];
-// onPick 이 있으면 단계를 눌러 그 단계에서 있었던 일을 다시 볼 수 있다 (사장님)
-function Steps({ status, onPick, sel }) {
-  const step = STATUS[status]?.step ?? 0;
+// 진행 막대 5단계 (요청 → 확정 → 결제 → 제작 → 픽업) · 단계를 누르면 그 단계 설명과 있었던 일이 열린다
+export function Steps({ order, onPick, sel }) {
+  const status = order.status;
+  const step = stepOf(order);
   const dead = ['declined', 'canceled'].includes(status);
+  const fin = status === 'done';
   return (
     <div className={`steps ${onPick ? 'pickable' : ''}`}>
       {STEPS.map((s, i) => {
-        const cls = `st ${dead ? '' : status === 'done' || i < step ? 'done' : i === step ? 'now' : ''} ${sel === i ? 'sel' : ''}`;
-        const inner = <><i>{status === 'done' || i < step ? <Icon n="check" /> : i + 1}</i><span>{s}</span></>;
+        const cls = `st ${dead ? '' : fin || i < step ? 'done' : i === step ? 'now' : ''} ${sel === i ? 'sel' : ''}`;
+        const inner = <><i>{fin || i < step ? <Icon n="check" /> : i + 1}</i><span>{s}</span></>;
         return onPick ? <button key={s} className={cls} onClick={(e) => { e.stopPropagation(); onPick(sel === i ? null : i); }}>{inner}</button> : <div key={s} className={cls}>{inner}</div>;
       })}
     </div>
   );
 }
-// 단계별로 있었던 일 (사장님이 단계를 누르면)
-const STEP_OF = (ev) => (['request', 'revise'].includes(ev.t) ? 0 : ['approve', 'auto', 'change', 'decline', 'accept', 'cancel'].includes(ev.t) ? 1 : ['paid', 'proof', 'proofok', 'prooffix'].includes(ev.t) ? 2 : ev.t === 'advance' ? (ev.to === 'making' ? 3 : 4) : ev.t === 'review' ? 4 : -1);
+const STEP_HELP = [
+  '주문서를 가게에 보냈어요. 사장님이 보고 확정하거나, 고친 주문서(수정 제안)를 보내요.',
+  '주문서가 맞춰지면 확정돼요. 확정되면 손님이 결제 방법을 골라요.',
+  '현금 이체나 픽업 때 카드 중에 골라요. 사장님이 입금을 확인하면 제작이 시작돼요.',
+  '케이크를 만들고 있어요. 시안이 오면 확인해 주세요.',
+  '케이크가 다 되면 알려 드려요. 정한 시간에 받으러 가요.',
+];
+// 단계별로 있었던 일
+const STEP_OF = (ev) => (['request', 'revise'].includes(ev.t) ? 0 : ['approve', 'auto', 'change', 'decline', 'accept', 'cancel'].includes(ev.t) ? 1 : ['paymethod', 'payok', 'paid'].includes(ev.t) ? 2 : ['proof', 'proofok', 'prooffix'].includes(ev.t) || (ev.t === 'advance' && ev.to === 'making') ? 3 : ev.t === 'advance' || ev.t === 'review' ? 4 : -1);
 function StepDetail({ order, i, onClose }) {
   const evs = (order.ev || []).filter((e) => STEP_OF(e) === i);
-  const proofImgs = i === 2 || i === 3 ? (order.ev || []).filter((e) => e.t === 'proof' && e.img && order.imgs?.[e.img]).map((e) => order.imgs[e.img]) : [];
+  const proofImgs = i === 3 ? (order.ev || []).filter((e) => e.t === 'proof' && e.img && order.imgs?.[e.img]).map((e) => order.imgs[e.img]) : [];
   return (
     <div className="card pad stepdetail fadeup">
       <div className="row"><b className="grow">{i + 1}단계 · {STEPS[i]}</b><button className="btn xs ghost" onClick={onClose}>닫기</button></div>
+      <div className="small" style={{ marginTop: 6, color: 'var(--ink2)' }}>{STEP_HELP[i]}</div>
       {i === 0 && <div style={{ marginTop: 10 }}><OrderPaper order={order} compact /></div>}
       {proofImgs.length > 0 && <div className="row" style={{ marginTop: 10, gap: 6 }}>{proofImgs.map((src, k) => <img loading="lazy" decoding="async" key={k} src={src} alt="시안" style={{ width: 84, height: 84, borderRadius: 12, objectFit: 'cover' }} />)}</div>}
-      {evs.length ? (
-        <div className="stepevs">{evs.map((e) => <div key={e.id} className="sev"><span>{evText(e, order).split('\n')[0]}</span><small>{new Date(e.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small></div>)}</div>
-      ) : <div className="small muted" style={{ marginTop: 8 }}>{i === 2 && order.finalPrice != null ? `확정 금액 ${won(order.finalPrice)} · ${order.paid ? '입금 완료' : '입금 전'}` : '아직 이 단계 기록이 없어요.'}</div>}
+      {evs.length > 0 && <div className="stepevs">{evs.map((e) => <div key={e.id} className="sev"><span>{evText(e, order).split('\n')[0]}</span><small>{new Date(e.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small></div>)}</div>}
+      {i === 2 && order.finalPrice != null && <div className="small muted" style={{ marginTop: 8 }}>확정 금액 {won(order.finalPrice)}{order.payMethod ? ` · ${PAY_NAME[order.payMethod]}` : ''}{order.paid ? ' · 입금 확인' : ''}</div>}
     </div>
   );
 }
@@ -69,7 +79,7 @@ function Summary({ order, role, open, setOpen, stepSel, onStep }) {
         </div>
         <Icon n={open ? 'down' : 'right'} size="sm" />
       </button>
-      <Steps status={order.status} onPick={onStep} sel={stepSel} />
+      <Steps order={order} onPick={onStep} sel={stepSel} />
       {open && (
         <div className="rs-body fadeup">
           {ref && <div style={{ marginBottom: 8 }}><Seg value={tab} onChange={setTab} items={[['pv', '앱 시안'], ['ref', role === 'o' ? '손님 참고 사진' : '내 참고 사진']]} /></div>}
@@ -95,7 +105,7 @@ function Summary({ order, role, open, setOpen, stepSel, onStep }) {
   );
 }
 
-function Thread({ order, role }) {
+function Thread({ order, role, onCounter }) {
   const evs = (order.ev || []).filter((e) => e.t !== 'img');
   return (
     <div className="thread">
@@ -106,7 +116,7 @@ function Thread({ order, role }) {
         if (sys || (isSystemish(ev) && ev.t !== 'request' && !ev.msg && ['advance', 'paid'].includes(ev.t))) {
           return <div key={ev.id} className="tsys"><span>{text}</span><small>{ago(ev.at)}</small></div>;
         }
-        if (ev.t === 'change' || (ev.t === 'revise' && ev.changes?.length)) return <ChangeCard key={ev.id} ev={ev} order={order} role={role} mine={mine} />;
+        if (ev.t === 'change' || (ev.t === 'revise' && ev.changes?.length)) return <ChangeCard key={ev.id} ev={ev} order={order} role={role} mine={mine} onCounter={onCounter} />;
         return (
           <div key={ev.id} className={`bub ${mine ? 'me' : ''} ${ev.t !== 'msg' ? 'act' : ''}`}>
             {!mine && <small className="who">{ev.by === 'o' ? `${order.storeName} 사장님` : maskName(order.customer?.name) + '님'}</small>}
@@ -121,19 +131,34 @@ function Thread({ order, role }) {
   );
 }
 
-// 수정 제안(사장님) · 수정 요청(손님) 카드: 바뀌는 점 + 최종 금액 + [자세히 보기] → 바뀐 주문서 한 장 (손님은 거기서 바로 확정)
-function ChangeCard({ ev, order, role, mine }) {
+// 수정 카드: 사장님 '주문서를 고쳤어요' · 손님 '주문서 수정을 요청했어요' — 바뀐 점 + 금액 + '수정 n번째'
+// 상대가 보낸 마지막 안이면 [이대로 확정] · [수정 요청(제안) 보내기]. [자세히 보기] → 바뀐 칸만 색으로 표시한 주문서 한 장
+const afterPayOf = (order) => order.paid || ['paying', 'paid', 'proof', 'making', 'ready'].includes(order.status === 'change' ? order.changeFrom : order.status);
+function ChangeCard({ ev, order, role, mine, onCounter }) {
   const [open, setOpen] = useState(false);
-  const owner = ev.t === 'change';
+  const byOwner = ev.by !== 'c';
   const changes = ev.changes || [];
-  const latest = [...(order.ev || [])].reverse().find((e) => e.t === ev.t)?.id === ev.id;
-  const canAccept = role === 'c' && owner && order.status === 'change' && latest;
-  const proposed = { ...order, o: { ...order.o, ...(ev.patch || {}) }, finalPrice: owner ? ev.price ?? null : null, est: ev.est || order.est, ev: [] };
-  const who = owner ? `${order.storeName} 사장님` : `${maskName(order.customer?.name)}님`;
+  const chEvs = (order.ev || []).filter((e) => e.t === 'change' || (e.t === 'revise' && e.changes?.length));
+  const latest = chEvs[chEvs.length - 1]?.id === ev.id;
+  const canAnswer = ev.t === 'change' && order.status === 'change' && latest && ev.by !== role;
+  const round = ev.round || chEvs.findIndex((e) => e.id === ev.id) + 1;
+  const price0 = order.finalPrice ?? order.est?.lo ?? null;
+  const priceChanged = ev.price != null && ev.price !== price0;
+  const proposed = { ...order, o: { ...order.o, ...(ev.patch || {}) }, finalPrice: ev.price ?? null, est: ev.est || order.est, ev: [] };
+  const who = byOwner ? `${order.storeName} 사장님` : `${maskName(order.customer?.name)}님`;
+  const accept = () => { act(order.id, role, 'accept'); setOpen(false); toast('이대로 확정했어요'); };
+  const counter = () => { setOpen(false); setTimeout(() => onCounter?.(), 320); };
+  const acts = canAnswer && (
+    <div className="cc-acts">
+      <button className="btn line" onClick={counter}>{role === 'o' ? '수정 제안 보내기' : '수정 요청 보내기'}</button>
+      <button className="btn pri" onClick={accept}>이대로 확정{ev.price != null ? ` · ${won(ev.price)}` : ''}</button>
+    </div>
+  );
   return (
     <div className={`bub chgcard ${mine ? 'me' : ''}`}>
       {!mine && <small className="who">{who}</small>}
-      <div className="cc-h"><span className="ic"><Icon n="edit" size="sm" /></span>{owner ? '주문 수정 제안' : '주문 수정 요청'}</div>
+      <div className="cc-h"><span className="ic"><Icon n="edit" size="sm" /></span>{byOwner ? '사장님이 주문서를 고쳤어요' : '손님이 주문서 수정을 요청했어요'}<span className="cc-round">수정 {round}번째</span></div>
+      {!mine && latest && order.status === 'change' && <div className="xs" style={{ fontWeight: 700, margin: '2px 0 4px' }}>확인해 주세요</div>}
       {ev.msg && <div className="cc-msg">{ev.msg}</div>}
       {changes.length > 0 && (
         <div className="cc-list">
@@ -141,22 +166,19 @@ function ChangeCard({ ev, order, role, mine }) {
           {changes.length > 3 && <small>외 {changes.length - 3}가지</small>}
         </div>
       )}
-      {owner && ev.price != null && <div className="cc-price"><span>최종 금액</span><b>{won(ev.price)}</b></div>}
-      <button className="cc-more" onClick={() => setOpen(true)}>자세히 보기 <Icon n="right" size="sm" /></button>
+      {ev.price != null && <div className="cc-price"><span>{priceChanged ? '바뀐 금액' : '금액'}</span><b>{won(ev.price)}</b></div>}
+      {ev.price == null && ev.est && <div className="cc-price"><span>예상가</span><b>{range(ev.est.lo, ev.est.hi, true)}</b></div>}
+      {priceChanged && afterPayOf(order) && <div className="paynote2">금액이 바뀌어요. 차액은 사장님과 따로 정해요</div>}
+      {acts}
+      <button className="cc-more" onClick={() => setOpen(true)}>바뀐 주문서 보기 <Icon n="right" size="sm" /></button>
       <small className="tm">{ago(ev.at)}</small>
-      <Portal><Sheet open={open} onClose={() => setOpen(false)} title={owner ? '사장님 수정 제안' : '손님 수정 요청'}
-        footer={canAccept ? <div className="btns"><button className="btn line" onClick={() => { setOpen(false); setTimeout(() => document.getElementById('talk-inp')?.focus(), 350); }}>메시지로 묻기</button><button className="btn pri" style={{ flex: 2 }} onClick={() => { act(order.id, 'c', 'accept'); setOpen(false); toast('제안을 받았어요. 주문이 확정됐어요!'); }}>이대로 확정하기{ev.price != null ? ` · ${won(ev.price)}` : ''}</button></div> : null}>
+      <Portal><Sheet open={open} onClose={() => setOpen(false)} title={`${byOwner ? '사장님이 고친 주문서' : '손님이 고친 주문서'} · 수정 ${round}번째`} footer={acts || null}>
         {ev.msg && <div className="cc-note">“{ev.msg}”</div>}
-        {changes.length > 0 && (
-          <div className="cc-full">
-            <b>바뀌는 점</b>
-            {changes.map((c, i) => <div key={i}><span className="k">{c.k}</span><span className="v"><s>{c.from || '없음'}</s><i>→</i><b>{c.to}</b></span></div>)}
-          </div>
-        )}
-        {owner && ev.price != null && <div className="cc-full"><div><span className="k">최종 금액</span><span className="v"><b>{won(ev.price)}</b>{order.est?.lo ? <small> (처음 예상가 {range(order.est.lo, order.est.hi, true)})</small> : null}</span></div></div>}
-        <div className="lbl">{owner ? '이렇게 바뀐 주문서' : '손님이 고친 주문서'}</div>
-        <OrderPaper order={proposed} sumLabel={owner ? '제안한 최종 금액' : null} />
-        {!canAccept && role === 'c' && owner && order.status !== 'change' && <div className="xs muted center" style={{ marginTop: 8 }}>이미 처리한 제안이에요.</div>}
+        <div className="xs muted" style={{ margin: '4px 0 8px' }}>노란색 칸이 바뀐 곳이에요.</div>
+        <OrderPaper order={proposed} changes={changes} priceChanged={priceChanged} sumLabel={ev.price != null ? (byOwner ? '사장님이 정한 금액' : '금액') : '예상가'} />
+        {priceChanged && afterPayOf(order) && <div className="paynote2">금액이 바뀌어요. 차액은 사장님과 따로 정해요</div>}
+        {!canAnswer && order.status === 'change' && latest && ev.by === role && <div className="xs muted center" style={{ marginTop: 8 }}>상대가 확인하고 있어요.</div>}
+        {!latest && <div className="xs muted center" style={{ marginTop: 8 }}>지난 안이에요. 맨 아래 최신 카드를 봐 주세요.</div>}
       </Sheet></Portal>
     </div>
   );
@@ -188,52 +210,6 @@ function Composer({ order, role, quick = [] }) {
   );
 }
 
-// 손님: 주문 내용 고치기 (확정 전·후, 제작 시작 전까지)
-function ReviseSheet({ open, onClose, order, store }) {
-  const st = useApp();
-  const x = order.o;
-  const [p, setP] = useState({});
-  const [msg, setMsg] = useState('');
-  useEffect(() => { if (open) { setP({}); setMsg(''); } }, [open]);
-  const cur = { ...x, ...p };
-  const est = store ? estimate(store, cur) : order.est;
-  const days = store ? Array.from({ length: 21 }, (_, i) => { const d = addDays(today(), i); const key = ymd(d); return { key, d, i, ok: dayStatus(store, key, st.orders.filter((o) => o.id !== order.id)).ok }; }) : [];
-  const times = store ? slotsOf(store) : [];
-  const summary = diffSummary(x, p);
-  const lim = sizeOf(cur.size).limit;
-  const submit = () => {
-    if (!summary && !msg.trim()) { toast('바꿀 내용을 고르거나 적어 주세요'); return; }
-    const patch = p.text != null && p.text !== x.text ? { ...p, textOk: p.textOk ?? null } : p;
-    act(order.id, 'c', 'revise', { patch, est, summary, changes: changeList(x, p), msg: msg.trim() });
-    // 가게 규칙 안이고 가격표로 정확히 계산되면 다시 자동 확정
-    if (store && canOrderInApp(store) && store.ops?.autoConfirm && est.exact && !msg.trim() && verdictOf(ruleCheck(store, cur, { orders: st.orders.filter((o) => o.id !== order.id) })).ok) act(order.id, 's', 'auto', { price: est.lo });
-    onClose();
-    toast('수정 요청을 보냈어요');
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="주문 내용 고치기" footer={<button className="btn pri block" onClick={submit}>{summary ? `수정 요청 보내기 · 예상 ${range(est.lo, est.hi, true)}` : '수정 요청 보내기'}</button>}>
-      <div style={{ height: 170, borderRadius: 14, overflow: 'hidden', background: 'var(--p50)' }}><CakeView o={{ ...orderView(order), ...p, text: cur.noText ? '' : cur.text }} /></div>
-      {summary && <div className="note pink" style={{ marginTop: 8 }}>바뀌는 점: <b>{summary}</b></div>}
-      <div className="lbl">문구</div>
-      <div className="inp-w"><input className="inp" style={{ paddingRight: 64 }} maxLength={40} value={cur.text || ''} onChange={(e) => setP({ ...p, text: e.target.value, noText: false })} /><span className={`cnt ${textLen(cur.text) > lim ? 'over' : ''}`}>{textLen(cur.text)}/{lim}</span></div>
-{cur.text && <div className="spell">한 글자씩 확인: <b>{[...cur.text].map((c) => (c === ' ' ? '␣' : c)).join(' ')}</b>
-        {p.text != null && p.text !== x.text && <button className={`spellok ${p.textOk ? 'on' : ''}`} onClick={() => setP({ ...p, textOk: p.textOk ? null : new Date().toISOString() })}>{p.textOk ? <><Icon n="check" size="sm" />새 문구 확인 완료</> : '한 글자씩 맞는지 확인했어요'}</button>}</div>}
-      <div className="lbl">글씨 색 · 글씨체</div>
-      <div className="swatches">{TEXT_COLORS.map((c) => <button key={c.id} className={`sw ${cur.textColor === c.id ? 'on' : ''}`} style={{ width: 50 }} onClick={() => setP({ ...p, textColor: c.id })}><i style={{ background: c.hex, width: 30, height: 30 }} />{c.name}</button>)}</div>
-      <div className="chips" style={{ marginTop: 8 }}>{FONTS.map((f) => <button key={f.id} className={`chip sm soft ${cur.font === f.id ? 'on' : ''}`} style={{ fontFamily: f.css }} onClick={() => setP({ ...p, font: f.id })}>{f.name}</button>)}</div>
-      <div className="lbl">크림 색</div>
-      <div className="swatches">{CREAMS.map((c) => <button key={c.id} className={`sw ${cur.cream === c.id ? 'on' : ''}`} style={{ width: 50 }} onClick={() => setP({ ...p, cream: c.id })}><i style={{ background: c.hex, width: 30, height: 30 }} />{c.name}</button>)}</div>
-      {store && (<>
-        <div className="lbl">픽업 날짜 · 시간</div>
-        <div className="chips">{days.map(({ key, d, i, ok }) => <button key={key} disabled={!ok && key !== x.date} className={`opt ${cur.date === key ? 'on' : ''}`} style={{ flex: 'none', minWidth: 58, padding: '7px 5px' }} onClick={() => setP({ ...p, date: key })}>{i === 0 ? '오늘' : i === 1 ? '내일' : `${d.getMonth() + 1}.${d.getDate()}`}<small>{DOW[d.getDay()]}</small></button>)}</div>
-        <div className="chips" style={{ marginTop: 6 }}>{times.map((t) => <button key={t} className={`chip sm soft ${cur.time === t ? 'on' : ''}`} onClick={() => setP({ ...p, time: t })}>{t}</button>)}</div>
-      </>)}
-      <div className="lbl">사장님께 한마디</div>
-      <textarea className="inp" value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={200} placeholder="예) 하트를 조금 더 크게 해 주세요" />
-      <div className="xs muted" style={{ marginTop: 6 }}>크기·디자인·맛을 바꾸려면 메시지로 요청해 주세요. 제작이 시작되면 고칠 수 없어요.</div>
-    </Sheet>
-  );
-}
 const FIX_TAGS = ['문구 수정', '글씨 크기·위치', '색상 변경', '그림 수정', '장식 추가·빼기'];
 function ProofFixSheet({ open, onClose, order }) {
   const [tags, setTags] = useState([]);
@@ -248,168 +224,146 @@ function ProofFixSheet({ open, onClose, order }) {
   );
 }
 
-// ── 결제 화면 (iAKE v2 · 체험용 가상 결제) ──
-// 주문·대화 목록의 'N원 결제하기 →' 또는 대화방 안내 카드에서 들어온다.
-// 예약금/전액 · 결제 수단 4가지 · '취소 어려움' 확인 체크 → 결제. 실제 돈은 나가지 않는다.
-const PAY_METHODS = [['kakao', '카카오페이', 'pay'], ['toss', '토스페이', 'toss'], ['naver', '네이버페이', 'N'], ['card', '신용·체크카드', '▭']];
-export const needsPay = (order, store) => ['confirmed', 'proof', 'making', 'ready'].includes(order.status) && order.finalPrice != null && !order.paid && canOrderInApp(store);
+// ── 결제 화면 (실제 결제는 하지 않음) ──
+// 확정되면 열린다. 맨 위 확정 금액 → 결제 방법(현금 이체 / 카드) → 현금 이체: 예시 계좌 + [입금했어요] · 카드: 등록은 준비 중, '픽업할 때 카드로'
+// 계좌는 확정 전에는 어디에도 보이지 않는다.
+export const EX_BANK = { bank: '에이크은행', no: '1234-5678-9012' };
+const payOpen = (order) => order.finalPrice != null && (LIVE.includes(order.status) || (order.status === 'change' && LIVE.includes(order.changeFrom)));
+export const needsPay = (order, store) => order.status === 'confirmed' && order.finalPrice != null && canOrderInApp(store);
 export function PayScreen({ params }) {
   const st = useApp();
   const order = st.orders.find((x) => x.id === params.id);
-  const store = order ? getStores(st).find((s) => s.id === order.storeId) : null;
-  const dep = order ? depositOf(store, order.o?.date) : 0;
-  const [how, setHow] = useState(dep && dep < 100 ? 'dep' : 'all');
-  const [m, setM] = useState('kakao');
-  const [agree, setAgree] = useState(false);
-  const [done, setDone] = useState(null);
+  const [m, setM] = useState(order?.payMethod || 'transfer');
+  const [later, setLater] = useState(true);
   if (!order) return <div className="screen"><Header title="결제하기" fallback="/c/orders" /><Empty>주문을 찾을 수 없어요.</Empty></div>;
-  const total = order.finalPrice ?? order.est?.lo ?? 0;
-  const depAmt = dep ? Math.round((total * dep) / 100 / 100) * 100 : 0;
-  const amt = how === 'dep' && dep ? depAmt : total;
-  const lines = (order.est?.lines || []).filter((l) => l.lo);
-  const sum = lines.reduce((a, l) => a + l.lo, 0);
-  const rows = lines.length ? lines.map((l) => [l.label, l.lo]) : [[`케이크 (${sizeOf(order.o.size).name})`, total]];
-  if (sum && sum !== total) rows.push(['사장님 조정', total - sum]);
   const x = order.o;
-  if (done) {
-    return (
-      <div className="screen">
-        <div className="scroll gingham donebody">
-          <div className="paidart2"><PaidCake /></div>
-          <h2 className="donet" style={{ marginTop: 22 }}>결제가 완료됐어요!<br />{order.storeName}에서 지금 만들기 시작해요</h2>
-          <p className="dones" style={{ marginTop: 8, fontSize: 13.5 }}>시안이 오면 알림으로 알려드릴게요</p>
-          <div className="sumcard" style={{ marginTop: 26 }}>
-            <div className="kv"><span>결제 금액</span><b>{won(done.amt)}</b></div>
-            <div className="kv"><span>결제 수단</span><b>{done.method}</b></div>
-            <div className="kv"><span>{done.rest > 0 ? '픽업 때 잔금' : '남은 금액'}</span><b>{done.rest > 0 ? won(done.rest) : '없음'}</b></div>
-            <div className="kv"><span>픽업</span><b>{fmtDate(x.date)} {x.time}</b></div>
-          </div>
-          <div style={{ flex: 1, minHeight: 20 }} />
-          <div className="btns donebtns">
-            <button className="btn line" onClick={() => nav('/c/orders', { replace: true })}>주문 내역</button>
-            <button className="btn pri" onClick={() => nav(`/c/order/${order.id}`, { replace: true })}>사장님과 대화</button>
-          </div>
-          <div className="xs muted center" style={{ marginTop: 8 }}>체험용 가상 결제예요. 실제로 돈이 나가지 않았어요.</div>
-        </div>
-      </div>
-    );
-  }
-  const pay = () => {
-    if (!agree) { toast('확인 항목에 체크해 주세요'); return; }
-    const method = PAY_METHODS.find((y) => y[0] === m)[1];
-    act(order.id, 'c', 'paid', { paid: true, amount: amt, method, rest: total - amt, mock: true });
-    setDone({ amt, method, rest: total - amt });
+  if (!payOpen(order)) return <div className="screen"><Header title="결제하기" fallback={`/c/order/${order.id}`} /><Empty icon="receipt">아직 확정 전이에요.<br />사장님이 주문을 확정하면 결제할 수 있어요.</Empty></div>;
+  const total = order.finalPrice;
+  const chosen = order.status !== 'confirmed' && order.payMethod;
+  const same = chosen && order.payMethod === m;
+  const go = () => {
+    if (m === 'card' && !later) { toast('픽업할 때 카드로 결제할게요를 골라 주세요'); return; }
+    act(order.id, 'c', 'paymethod', { method: m, sent: m === 'transfer' });
+    toast(m === 'transfer' ? '입금했다고 사장님께 알렸어요' : '픽업 때 카드로 결제한다고 알렸어요');
+    nav(`/c/order/${order.id}`, { replace: true });
   };
+  const copy = async () => { const ok = await copyText(`${EX_BANK.bank} ${EX_BANK.no} (예금주 ${order.storeName})`); toast(ok ? '계좌를 복사했어요' : '복사하지 못했어요'); };
   return (
     <div className="screen payscr">
-      <Header title="결제하기" fallback="/c/orders" />
-      <div className="scroll pad" style={{ background: '#FAF8F5' }}>
-        <div className="paysum">
-          <div className="th"><OrderThumb order={order} /></div>
-          <div className="grow" style={{ minWidth: 0 }}>
-            <b>{order.storeName}</b>
-            <div className="s">{sizeOf(x.size).name} · {flavorName(x)}{x.noText ? '' : ` · “${x.text}”`}</div>
-            <div className="w">{fmtDate(x.date)} {x.time} 픽업</div>
-          </div>
+      <Header title="결제하기" fallback={`/c/order/${order.id}`} />
+      <div className="scroll pad paybody">
+        <div className="paytop">
+          <small>확정 금액</small>
+          <b>{won(total)}</b>
+          <span>{order.storeName} · {fmtDate(x.date)} {x.time} 픽업</span>
         </div>
-        <div className="xs center" style={{ margin: '0 0 8px', fontWeight: 700, color: 'var(--danger)' }}>체험용 · 실제로 돈이 나가지 않아요</div>
-        <div className="paynote"><span className="ck">✓</span><span><b>사장님이 금액을 확정했어요.</b><br />결제하면 바로 제작이 시작돼요.</span></div>
-        <div className="paybox">
-          {rows.map(([l, v], i) => <div key={i} className="kv"><span>{l}</span><span>{v < 0 ? '-' : ''}{won(Math.abs(v))}</span></div>)}
-          <div className="kv"><span>픽업</span><span>무료</span></div>
-          <div className="kv tot"><span>최종 금액</span><b>{won(total)}</b></div>
-        </div>
-        <div className="flbl">얼마나 결제할까요?</div>
+        {chosen && <div className="note ok" style={{ marginTop: 10 }}>{order.payMethod === 'card' ? '픽업 때 카드로 결제한다고 알렸어요.' : '입금했다고 알렸어요.'} {order.status === 'paying' ? '사장님이 확인하면 제작을 시작해요.' : ''}</div>}
+        <div className="flbl">결제 방법</div>
         <div className="g2">
-          {dep > 0 && dep < 100 && <button className={`payopt ${how === 'dep' ? 'on' : ''}`} onClick={() => setHow('dep')}><small>예약금 {dep}%</small><b>{won(depAmt)}</b><span>잔금 {won(total - depAmt)}은 픽업 때</span></button>}
-          <button className={`payopt ${how === 'all' || !dep || dep >= 100 ? 'on' : ''}`} onClick={() => setHow('all')}><small>{dep >= 100 ? '성수기 · 전액 결제' : '전액 결제'}</small><b>{won(total)}</b><span>픽업 때 바로 받아가요</span></button>
+          <button className={`payopt ${m === 'transfer' ? 'on' : ''}`} onClick={() => setM('transfer')}><b>현금 이체</b><span>계좌로 보내요</span></button>
+          <button className={`payopt ${m === 'card' ? 'on' : ''}`} onClick={() => setM('card')}><b>카드</b><span>픽업 때 가게에서</span></button>
         </div>
-        <div className="flbl">결제 수단</div>
-        <div className="g2">{PAY_METHODS.map(([id, nm, ic]) => <button key={id} className={`payopt row ${m === id ? 'on' : ''}`} onClick={() => setM(id)}><i className={`pm ${id}`}>{ic}</i><b>{nm}</b></button>)}</div>
-        <button className={`agree ${agree ? 'on' : ''}`} onClick={() => setAgree(!agree)}><i>{agree ? '✓' : ''}</i>제작 시작 후에는 취소가 어려운 점을 확인했어요</button>
-        <div className="xs muted" style={{ margin: '8px 4px 0' }}>체험용 가상 결제예요. 실제로 돈이 나가지 않아요.{store?.ops?.account ? ` 실제 입금 계좌: ${store.ops.account}` : ''}</div>
+        {m === 'transfer' && (<>
+          <div className="acctbox">
+            <div className="row">
+              <span className="grow" style={{ minWidth: 0 }}><small>{EX_BANK.bank}</small><b>{EX_BANK.no}</b><span>예금주 {order.storeName}</span></span>
+              <button className="btn xs line" onClick={copy}><Icon n="copy" size="sm" />복사</button>
+            </div>
+            <div className="acctex">예시 계좌예요. 실제로 입금하지 마세요.</div>
+          </div>
+          <p className="paysay">해당 계좌로 입금 부탁드립니다!</p>
+        </>)}
+        {m === 'card' && (<>
+          <button className="cardreg" onClick={() => toast('카드 등록은 준비 중이에요')}><Icon n="plus" size="sm" />카드 등록하기</button>
+          <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} />픽업할 때 카드로 결제할게요</label>
+        </>)}
+        <div className="xs muted" style={{ marginTop: 12 }}>아직 실제 결제는 연결하지 않았어요. 돈이 나가지 않아요.</div>
       </div>
-      <div className="paybar"><button className={`btn block ${agree ? 'paygo' : 'payoff'}`} onClick={pay}>{agree ? `${won(amt)} 결제하기` : '확인 항목에 체크해 주세요'}</button></div>
+      <div className="paybar"><button className="btn pri block" disabled={!!same} onClick={go}>{same ? '사장님 확인을 기다려요' : m === 'transfer' ? '입금했어요' : '픽업 때 카드로 결제할게요'}</button></div>
     </div>
   );
 }
-// 대화방 안에서: 결제 안내 한 장 → 결제 화면으로
+// 대화방 안에서: 확정되면 '결제 방법을 골라 주세요' → 결제 화면
 function PayPrompt({ order }) {
   return (
     <button className="payprompt" onClick={() => nav(`/c/pay/${order.id}`)}>
       <span className="ck">✓</span>
-      <span className="grow"><b>사장님이 금액을 확정했어요</b><small>결제하면 바로 제작이 시작돼요</small></span>
-      <span className="go">{won(order.finalPrice)} 결제하기 →</span>
+      <span className="grow"><b>주문이 확정됐어요</b><small>결제 방법을 골라 주세요</small></span>
+      <span className="go">{won(order.finalPrice)} 결제 →</span>
     </button>
   );
 }
 // ───────── 손님 화면 ─────────
-const C_QUICK = ['당일 픽업 되나요?', '사진 보낼게요', '문구 바꿀 수 있어요?'];
+const C_QUICK = ['당일 픽업 되나요?', '사진 보낼게요'];
 export function CustomerOrder({ params, path }) {
   const st = useApp();
   const order = st.orders.find((x) => x.id === params.id);
   const [open, setOpen] = useState(false);
-  const [revise, setRevise] = useState(false);
+  const [chg, setChg] = useState(false);
   const [fix, setFix] = useState(false);
+  const [stepSel, setStepSel] = useState(null);
   const [stars, setStars] = useState(5);
   const [rv, setRv] = useState('');
   const sc = useRef(null);
   const n = order?.ev?.length || 0;
+  const s = order?.status;
+  const store = order ? getStores(st).find((x) => x.id === order.storeId) : null;
   useEffect(() => { if (order) { markSeen(order.id, 'c'); readLink('c', `/c/order/${order.id}`); } sc.current?.scrollTo({ top: 1e6, behavior: 'smooth' }); }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 보고 있는 사이에 확정되면 결제 화면을 바로 연다
+  const prev = useRef(s);
+  useEffect(() => { if (order && prev.current && prev.current !== s && s === 'confirmed' && order.finalPrice != null && canOrderInApp(store)) nav(`/c/pay/${order.id}`); prev.current = s; }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
   // 톡방으로 바로 (주문·대화 목록의 '사장님과 톡방' · 확정 카드)
   const goTalk = () => { sc.current?.scrollTo({ top: 1e6, behavior: 'smooth' }); setTimeout(() => document.getElementById('talk-inp')?.focus(), 350); };
   useEffect(() => { if (queryOf(path || '').get('chat')) { const t = setTimeout(goTalk, 450); return () => clearTimeout(t); } return undefined; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!order) return <div className="screen"><Header title="주문" fallback="/c/orders" /><Empty>주문을 찾을 수 없어요.</Empty></div>;
-  const store = getStores(st).find((s) => s.id === order.storeId);
-  const s = order.status;
-  const lastChange = [...order.ev].reverse().find((e) => e.t === 'change');
-  const depPct = depositOf(store, order.o.date);
-  const dep = depPct && order.finalPrice != null ? Math.round((order.finalPrice * depPct) / 100 / 100) * 100 : 0;
   const peak = isPeak(store, order.o.date);
-  const canRevise = ['requested', 'change', 'confirmed', 'proof'].includes(s) && !peak;
+  const myTurn = s === 'change' && order.proposedBy !== 'c';
+  const canChange = ['requested', 'confirmed', 'paying', 'paid'].includes(s) && !peak;
   return (
     <div className="screen">
       <Header title={order.storeName} fallback="/c/orders" right={<span style={{ marginRight: 10 }}><StatusTag status={s} paid={order.paid} /></span>} />
       <div className="scroll pad room" ref={sc}>
-        <Summary order={order} role="c" open={open} setOpen={setOpen} />
+        <Summary order={order} role="c" open={open} setOpen={setOpen} stepSel={stepSel} onStep={setStepSel} />
+        {stepSel != null && <StepDetail order={order} i={stepSel} onClose={() => setStepSel(null)} />}
         {s === 'external' && (
           <div className="card pad todo">
             <div className="b">가게에 주문서를 직접 보내 주세요</div>
-            <div className="small muted" style={{ margin: '4px 0 10px' }}>아직 에이크 입점 전인 가게라, 완성된 주문서를 가게 카톡·인스타로 보내야 해요.</div>
+            <div className="small muted" style={{ margin: '4px 0 10px' }}>아직 에이크 입점 전인 가게라, 완성된 주문서를 가게 카톡·인스타로 보내야 해요. 금액은 예상 견적이에요.</div>
             <div className="btns"><button className="btn pri sm" onClick={async () => { const ok = await copyText(orderText(order, await orderLink(order))); toast(ok ? '주문서를 복사했어요. 가게 채팅창에 붙여 넣으세요' : '복사하지 못했어요'); }}><Icon n="copy" size="sm" />주문서 복사</button>
               <button className="btn line sm" onClick={async () => { const r = await shareText({ title: '케이크 주문서', text: orderText(order), url: await orderLink(order) }); if (r === 'copied') toast('공유 대신 복사했어요'); }}><Icon n="share" size="sm" />카톡·문자</button></div>
             {store && <div className="linkrow">{store.insta && <a href={mapLinks(store).insta} target="_blank" rel="noreferrer"><Icon n="insta" />인스타</a>}<a href={mapLinks(store).kakao} target="_blank" rel="noreferrer"><Icon n="chat" />카카오맵</a><a href={mapLinks(store).naver} target="_blank" rel="noreferrer"><Icon n="search" />네이버지도</a></div>}
           </div>
         )}
-        {s === 'change' && (
+        {s === 'change' && (myTurn ? (
           <div className="card pad todo">
-            <div className="b">사장님이 수정 제안을 보냈어요</div>
-            <div className="small" style={{ margin: '4px 0 8px' }}>{lastChange?.msg}</div>
-            {lastChange?.changes?.length > 0 && <div className="note pink" style={{ marginBottom: 8 }}>바뀌는 점: <b>{lastChange.changes.map((c) => `${c.k} ${c.from} → ${c.to}`).join(', ')}</b></div>}
-            {order.proposedPrice != null && <div className="kv"><span>사장님이 정한 최종 금액</span><b className="pink">{won(order.proposedPrice)}</b></div>}
-            <div className="btns" style={{ marginTop: 10 }}><button className="btn line sm" onClick={() => setRevise(true)}>다르게 요청</button><button className="btn pri sm" style={{ flex: 2 }} onClick={() => { act(order.id, 'c', 'accept'); toast('제안을 수락했어요. 주문이 확정됐어요!'); }}>이대로 확정하기</button></div>
+            <div className="b">사장님이 주문서를 고쳤어요. 확인해 주세요</div>
+            <div className="small muted" style={{ margin: '4px 0 8px' }}>수정 {order.changeRound || 1}번째 · 아래 대화의 수정 카드에서 바뀐 주문서를 볼 수 있어요.</div>
+            {order.proposedPrice != null && <div className="kv"><span>사장님이 정한 금액</span><b className="pink">{won(order.proposedPrice)}</b></div>}
+            <div className="btns" style={{ marginTop: 10 }}><button className="btn line sm" onClick={() => setChg(true)}>수정 요청 보내기</button><button className="btn pri sm" style={{ flex: 2 }} onClick={() => { act(order.id, 'c', 'accept'); toast('이대로 확정했어요'); }}>이대로 확정</button></div>
           </div>
-        )}
+        ) : <div className="note" style={{ marginTop: 10 }}>사장님이 수정 요청을 확인하고 있어요.</div>)}
         {s === 'proof' && (
           <div className="card pad todo">
             <div className="b">제작 전 시안을 확인해 주세요</div>
             <div className="small muted" style={{ margin: '4px 0 10px' }}>아래 대화에서 시안을 보고, 괜찮으면 확정을, 고칠 곳이 있으면 수정 요청을 눌러 주세요.</div>
-            <div className="btns"><button className="btn line sm" onClick={() => setFix(true)}>수정 요청</button><button className="btn pri sm" style={{ flex: 2 }} onClick={() => { act(order.id, 'c', 'proofok'); toast('시안을 확정했어요. 제작을 시작해요!'); }}>이대로 만들어 주세요</button></div>
+            <div className="btns"><button className="btn line sm" onClick={() => setFix(true)}>수정 요청</button><button className="btn pri sm" style={{ flex: 2 }} onClick={() => { act(order.id, 'c', 'proofok'); toast('시안을 확정했어요'); }}>이대로 만들어 주세요</button></div>
           </div>
         )}
         {s === 'requested' && <div className="note" style={{ marginTop: 10 }}>사장님이 확인하고 있어요. 확정되면 알림으로 알려 드려요.</div>}
         {needsPay(order, store) && <PayPrompt order={order} />}
-        {['confirmed', 'proof', 'making', 'ready'].includes(s) && (
+        {s === 'paying' && <div className="note" style={{ marginTop: 10 }}>{order.payMethod === 'card' ? '픽업 때 카드로 결제해요. 사장님이 곧 제작을 시작해요.' : '입금했다고 알렸어요. 사장님이 확인하면 제작을 시작해요.'} <button className="linkbtn" onClick={() => nav(`/c/pay/${order.id}`)}>결제 방법 바꾸기</button></div>}
+        {s === 'paid' && <div className="note ok" style={{ marginTop: 10 }}>입금이 확인됐어요. 곧 제작을 시작해요.</div>}
+        {s === 'making' && <div className="note ok" style={{ marginTop: 10 }}>케이크를 만들고 있어요.{order.payMethod === 'card' ? ' 결제는 픽업 때 카드로 해요.' : ''}</div>}
+        {s === 'ready' && <div className="note ok" style={{ marginTop: 10 }}>케이크가 다 됐어요! {fmtDate(order.o.date)} {order.o.time}에 오세요.</div>}
+        {LIVE.includes(s) && (
           <button className="talkgo" onClick={goTalk}>
             <span className="ic"><Icon n="chat" /></span>
-            <span className="grow"><b>주문이 확정됐어요! 사장님과 톡방</b><small>시안 · 픽업 이야기는 여기서 바로 해요</small></span>
-            <span className="go">톡방으로 →</span>
+            <span className="grow"><b>사장님과 대화</b><small>추가로 묻고 싶은 건 여기서 바로 해요</small></span>
+            <span className="go">대화하기 →</span>
           </button>
         )}
-        {peak && ['requested', 'change', 'confirmed', 'proof'].includes(s) && <div className="note pink" style={{ marginTop: 10 }}>성수기 날짜 주문이라 <b>주문 변경이 어려워요</b>. 꼭 필요하면 사장님께 메시지로 물어봐 주세요.</div>}
-        {['confirmed', 'making', 'ready'].includes(s) && dep > 0 && !order.paid && !canOrderInApp(store) && <div className="note pink" style={{ marginTop: 10 }}>예약금 {depPct}% <b>{won(dep)}</b>{store.ops.account ? <> → <b>{store.ops.account}</b></> : ''} 입금하면 제작을 시작해요. 사장님이 확인하면 알려 드려요.</div>}
-        {s === 'ready' && <div className="note ok" style={{ marginTop: 10 }}>케이크가 준비됐어요! {fmtDate(order.o.date)} {order.o.time}에 픽업해 주세요.</div>}
-        <Thread order={order} role="c" />
+        {peak && ['requested', 'change', 'confirmed'].includes(s) && <div className="note pink" style={{ marginTop: 10 }}>성수기 날짜 주문이라 <b>주문 변경이 어려워요</b>. 꼭 필요하면 사장님께 메시지로 물어봐 주세요.</div>}
+        <Thread order={order} role="c" onCounter={() => setChg(true)} />
         {s === 'done' && !order.review && (
           <div className="card pad" style={{ marginTop: 12 }}>
             <div className="b">후기를 남겨 주세요</div>
@@ -420,53 +374,80 @@ export function CustomerOrder({ params, path }) {
         )}
         {order.review && <div className="card pad" style={{ marginTop: 12 }}><Stars n={order.review.stars} /><div className="small" style={{ marginTop: 4 }}>{order.review.text}</div></div>}
         <div className="row wrap" style={{ marginTop: 14 }}>
-          {canRevise && <button className="btn line sm" onClick={() => setRevise(true)}><Icon n="edit" size="sm" />주문 내용 고치기</button>}
+          {canChange && <button className="btn line sm" onClick={() => setChg(true)}><Icon n="edit" size="sm" />수정 요청 보내기</button>}
           {order.gift && <button className="btn sec sm" onClick={async () => { const url = await giftLink(order); const r = await shareText({ title: '케이크 선물이 도착했어요', text: `${order.gift.to}님, ${order.gift.from || '친구'}님이 보낸 케이크 선물이 도착했어요!`, url }); if (r === 'copied') toast('선물 카드 링크를 복사했어요'); }}><Icon n="gift" size="sm" />선물 카드 보내기</button>}
           {store && <a className="btn line sm" href={mapLinks(store).route} target="_blank" rel="noreferrer"><Icon n="pin" size="sm" />길찾기</a>}
           <button className="btn ghost sm" onClick={() => nav(`/store/${order.storeId}`)}>가게 보기</button>
-          {['done', 'canceled', 'declined', 'external'].includes(s) && <button className="btn sec sm" onClick={() => { const { date, time, ...d } = order.o; nav(`/order/${order.storeId}?from=${encodeURIComponent(JSON.stringify(d))}`); }}><Icon n="refresh" size="sm" />다시 주문</button>}
+          {['done', 'canceled', 'declined', 'external'].includes(s) && <button className="btn sec sm" onClick={() => reorder(order)}><Icon n="refresh" size="sm" />다시 주문</button>}
           {['requested', 'change'].includes(s) && <button className="btn danger sm" onClick={() => { if (confirm('주문 요청을 취소할까요?')) { act(order.id, 'c', 'cancel'); toast('주문을 취소했어요'); } }}>주문 취소</button>}
         </div>
         <div style={{ height: 12 }} />
       </div>
       {s !== 'external' && !['declined', 'canceled'].includes(s) && <Composer order={order} role="c" quick={s === 'done' ? [] : C_QUICK} />}
-      <ReviseSheet open={revise} onClose={() => setRevise(false)} order={order} store={store} />
+      <ChangeSheet open={chg} onClose={() => setChg(false)} order={order} role="c" store={store} />
       <ProofFixSheet open={fix} onClose={() => setFix(false)} order={order} />
     </div>
   );
 }
+// 지난 주문으로 다시 주문: 같은 가게 · 같은 옵션으로 주문서를 채워서 열고, 날짜만 비운다
+export function reorder(order) {
+  const { date, time, textOk, ...d } = order.o || {}; // eslint-disable-line no-unused-vars
+  nav(`/order/${order.storeId}?from=${encodeURIComponent(JSON.stringify(d))}`);
+}
 
 // ───────── 사장님 화면 ─────────
-// 사장님 '수정': 금액·문구·판 문구·픽업·크기를 고쳐서 손님에게 제안 → 손님이 받으면 그대로 확정
-function OwnerChangeSheet({ open, onClose, order, shop, price0 }) {
-  const x = order.o;
+// 수정 제안 보내기(사장님) · 수정 요청 보내기(손님) — 같은 모양의 시트
+// 고칠 수 있는 것: 날짜·시간 · 사이즈·맛·옵션 · 문구·문구 위치 · 금액(사장님) · 메모. 상대가 '이대로 확정'하면 그대로 확정
+function ChangeSheet({ open, onClose, order, role, store }) {
+  const owner = role === 'o';
+  const pending = order.status === 'change' ? order.proposedPatch || {} : {};
+  const base = { ...order.o, ...pending };
   const [p, setP] = useState({});
-  const [price, setPrice] = useState(price0);
+  const [price, setPrice] = useState(0);
   const [msg, setMsg] = useState('');
-  useEffect(() => { if (open) { setP({}); setPrice(price0); setMsg(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cur = { ...x, ...p };
-  const changes = changeList(x, p);
-  const sizes = SIZES.filter((z) => shop?.menu?.sizes?.[z.id] != null);
+  useEffect(() => { if (open) { setP({}); setPrice(order.proposedPrice ?? order.finalPrice ?? order.est?.lo ?? 0); setMsg(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = { ...base, ...p };
+  const patch = { ...pending, ...p };
+  const changes = changeList(order.o, patch);
+  const est = store ? estimate(store, cur) : order.est || { lo: 0, hi: 0 };
+  const price0 = order.finalPrice ?? order.est?.lo ?? 0;
+  const priceChanged = owner && price !== price0;
+  const sizes = sizesOf(store, SIZES);
+  const flavors = flavorsOf(store, store?.styles?.includes('rice') && !store?.styles?.includes('lettering'));
+  const addons = addonsOf(store);
+  const posList = textPosOf(store);
+  const round = (order.changeRound || 0) + 1;
+  const set = (q) => setP((x) => ({ ...x, ...q }));
+  const tog = (id) => { const l = cur.addons || []; set({ addons: l.includes(id) ? l.filter((y) => y !== id) : [...l, id] }); };
   const send = () => {
-    act(order.id, 'o', 'change', { price, patch: p, changes, msg: msg.trim() || '이렇게 바꾸면 만들 수 있어요. 괜찮으시면 확정해 주세요!' });
+    if (!changes.length && !priceChanged && !msg.trim()) { toast('바꿀 칸을 고쳐 주세요'); return; }
+    act(order.id, role, 'change', { price: owner ? price : null, est: owner ? null : est, patch, changes, msg: msg.trim(), round });
     onClose();
-    toast('손님에게 수정 제안을 보냈어요. 손님이 받으면 바로 확정돼요');
+    toast(owner ? '손님에게 수정 제안을 보냈어요' : '사장님께 수정 요청을 보냈어요');
   };
+  const plain = cur.orderType === 'plain';
   return (
-    <Sheet open={open} onClose={onClose} title="주문 수정해서 보내기" footer={<button className="btn ok block" onClick={send}>손님에게 수정 제안 보내기 · {won(price || 0)}</button>}>
-      <div className="small muted">바꿀 곳만 고치면 손님에게 ‘바뀌는 점’이 그대로 가요. 손님이 받으면 주문이 확정돼요.</div>
-      <div className="lbl">최종 금액</div>
-      <div className="pricerow" style={{ border: 0, padding: 0 }}><PriceInput value={price} onChange={(v) => setPrice(v ?? 0)} /></div>
-      <div className="lbl">문구</div>
-      <input className="inp" value={cur.noText ? '' : cur.text || ''} onChange={(e) => setP({ ...p, text: e.target.value, noText: !e.target.value })} placeholder="문구 없음" maxLength={40} />
-      <div className="lbl">판 문구</div>
-      <input className="inp" value={cur.plateText || ''} onChange={(e) => setP({ ...p, plateText: e.target.value })} placeholder="없음" maxLength={24} />
+    <Sheet open={open} onClose={onClose} title={`${owner ? '수정 제안 보내기' : '수정 요청 보내기'} · 수정 ${round}번째`} footer={<button className={`btn ${owner ? 'ok' : 'pri'} block`} onClick={send}>{owner ? `수정 제안 보내기 · ${won(price || 0)}` : `수정 요청 보내기 · 예상 ${range(est.lo, est.hi, true)}`}</button>}>
+      <div className="small muted">바꿀 칸만 고쳐 주세요. 바뀐 칸이 색으로 표시돼 {owner ? '손님' : '사장님'}에게 가고, [이대로 확정]을 누르면 그대로 확정돼요.</div>
+      {afterPayOf(order) && <div className="paynote2">결제 뒤 수정이에요. 금액이 바뀌면 차액은 사장님과 따로 정해요.</div>}
+      {owner && <><div className="lbl">금액</div><div className="pricerow" style={{ border: 0, padding: 0 }}><PriceInput value={price} onChange={(v) => setPrice(v ?? 0)} /></div></>}
       <div className="lbl">픽업 날짜 · 시간</div>
-      <div className="row"><input type="date" className="inp grow" value={cur.date || ''} onChange={(e) => setP({ ...p, date: e.target.value })} /><input type="time" className="inp" style={{ width: 130 }} value={cur.time || ''} onChange={(e) => setP({ ...p, time: e.target.value })} /></div>
-      {sizes.length > 0 && <><div className="lbl">크기</div><div className="chips wrap">{sizes.map((z) => <button key={z.id} className={`chip sm ${cur.size === z.id ? 'on' : ''}`} onClick={() => setP({ ...p, size: z.id })}>{z.name}</button>)}</div></>}
-      <div className="lbl">손님께 한마디</div>
-      <textarea className="inp" value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={200} placeholder="예) 캐릭터는 저작권 때문에 비슷한 느낌으로 그려 드려요" />
-      {changes.length > 0 && <div className="note pink" style={{ marginTop: 8 }}>바뀌는 점: <b>{changes.map((c) => `${c.k} ${c.from} → ${c.to}`).join(', ')}</b></div>}
+      <div className="row"><input type="date" className="inp grow" value={cur.date || ''} onChange={(e) => set({ date: e.target.value })} /><input type="time" className="inp" style={{ width: 120 }} value={cur.time || ''} onChange={(e) => set({ time: e.target.value })} /></div>
+      {sizes.length > 0 && <><div className="lbl">사이즈</div><div className="chips wrap">{sizes.map((z) => <button key={z.id} className={`chip sm ${cur.size === z.id ? 'on' : ''}`} onClick={() => set({ size: z.id })}>{z.name}</button>)}</div></>}
+      {!plain && <><div className="lbl">맛</div><div className="chips wrap">{flavors.map((fl) => <button key={fl.id} className={`chip sm ${cur.flavor === fl.id ? 'on' : ''}`} onClick={() => set({ flavor: fl.id, flavorName: fl.custom ? fl.name : undefined })}>{fl.name}</button>)}</div></>}
+      {!plain && addons.length > 0 && <><div className="lbl">추가 옵션</div><div className="chips wrap">{addons.map((x) => <button key={x.id} className={`chip sm ${(cur.addons || []).includes(x.id) ? 'on' : ''}`} onClick={() => tog(x.id)}>{x.name}</button>)}</div></>}
+      {!plain && (<>
+        <div className="lbl">케이크 문구</div>
+        <input className="inp" value={cur.noText ? '' : cur.text || ''} onChange={(e) => set({ text: e.target.value, noText: !e.target.value, textOk: null })} placeholder="문구 없음" maxLength={40} />
+        {!cur.noText && posList.length > 0 && <><div className="lbl">문구 위치</div><TextPos value={cur} list={posList} onChange={set} showPrice={false} /></>}
+        <div className="lbl">판 문구</div>
+        <input className="inp" value={cur.plateText || ''} onChange={(e) => set({ plateText: e.target.value, extras: e.target.value ? [...new Set([...(cur.extras || []), 'plate'])] : (cur.extras || []).filter((y) => y !== 'plate') })} placeholder="없음" maxLength={24} />
+      </>)}
+      <div className="lbl">메모</div>
+      <textarea className="inp" value={cur.request || ''} onChange={(e) => set({ request: e.target.value })} maxLength={200} placeholder="예) 글씨는 조금 크게" />
+      <div className="lbl">{owner ? '손님께 한마디' : '사장님께 한마디'} <span className="xs muted">(선택)</span></div>
+      <textarea className="inp" value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={200} placeholder={owner ? '예) 캐릭터는 비슷한 느낌으로 그려 드려요' : '예) 날짜만 하루 미뤄 주세요'} />
+      {(changes.length > 0 || priceChanged) && <div className="note pink" style={{ marginTop: 8 }}>바뀌는 점: <b>{[...changes.map((c) => `${c.k} ${c.from} → ${c.to}`), priceChanged && `금액 ${won(price0)} → ${won(price)}`].filter(Boolean).join(', ')}</b></div>}
     </Sheet>
   );
 }
@@ -485,13 +466,17 @@ function PaperZoom({ order, onClose }) {
     </div>
   );
 }
-const TEMPLATES = ['주문 잘 받았어요! 미리보기 그대로 만들어 드릴게요 :)', '문구 위치는 가운데로 해 드릴게요.', '캐릭터는 저작권 때문에 비슷한 느낌으로 그려 드려요.', '그날은 주문이 많아 다른 시간은 어떠세요?', '요청하신 장식 때문에 금액이 조금 추가돼요.'];
-// 새 요청일 때 빠른 답장
-const REQ_QUICK = ['주문서 확인했어요! 곧 확정해 드릴게요', '문구 위치는 가운데로 해 드릴게요', '그날은 어려워서 다른 시간은 어떠세요?'];
+// 사장님 빠른 답장 (수정은 [수정 제안 보내기] 버튼으로 — 수정용 빠른 문장은 두지 않는다)
+const O_QUICK = ['주문서 확인했어요! 곧 확정해 드릴게요', '주문 잘 받았어요! 예쁘게 만들어 드릴게요 :)'];
+// 픽업 완료 → 장부에 넣고 그 날짜가 열린 달력으로 (방금 넣은 줄은 2초 동안 강조)
+export function pickupDone(o) {
+  act(o.id, 'o', 'advance', { to: 'done' });
+  toast('장부에 넣었어요');
+  nav(`/o/sales?day=${o.o.date}&hl=${encodeURIComponent(o.id)}`);
+}
 export function OwnerOrderDetail({ params, path }) {
   const st = useApp();
   const o = st.orders.find((x) => x.id === params.id);
-  const [open, setOpen] = useState(false);
   const [price, setPrice] = useState(null);
   const [msg, setMsg] = useState('');
   const [stepSel, setStepSel] = useState(null); // 눌러서 다시 보는 단계 (0~4)
@@ -509,10 +494,8 @@ export function OwnerOrderDetail({ params, path }) {
   const checks = store ? ruleCheck(store, { ...x, date: null }, {}) : o.checks || [];
   const v = verdictOf(checks);
   const s = o.status;
-  const lastRevise = [...o.ev].reverse().find((e) => e.t === 'revise');
   const lastFix = [...o.ev].reverse().find((e) => e.t === 'prooffix');
-  const depPct = st.shop ? depositOf(store, x.date) : 0;
-  const dep = depPct && o.finalPrice != null ? Math.round((o.finalPrice * depPct) / 100 / 100) * 100 : 0;
+  const myTurn = s === 'change' && o.proposedBy === 'c';
   const sendProof = async (file) => {
     try {
       let key = null;
@@ -521,13 +504,13 @@ export function OwnerOrderDetail({ params, path }) {
       setMsg(''); toast('시안을 보냈어요. 손님이 확정하면 알려 드려요');
     } catch { toast('사진을 읽지 못했어요'); }
   };
-  const confirmText = () => [`[${st.shop?.name || o.storeName}] ${o.customer?.name || ''}님, 케이크 주문이 확정됐어요!`, `· 픽업: ${fmtDate(x.date)} ${x.time}`, `· 케이크: ${sizeOf(x.size).name} ${designOf(x.design).name} / “${x.noText ? '문구 없음' : x.text}”`, `· 확정 금액: ${won(o.finalPrice)}`, dep && !o.paid ? `· 예약금 ${depPct}%: ${won(dep)}${st.shop.ops.account ? ` → ${st.shop.ops.account}` : ''} (입금 후 제작 시작)` : null, o.paid ? '· 예약금 입금 확인 완료' : null, st.shop?.addr ? `· 주소: ${st.shop.addr}` : null].filter(Boolean).join('\n');
+  const payok = () => { act(o.id, 'o', 'payok'); toast(o.payMethod === 'card' ? '제작을 시작했어요' : '입금 확인 · 제작을 시작했어요'); };
   return (
     <div className="screen">
       <Header title={`${maskName(o.customer?.name)}님 주문`} fallback="/o/orders" right={<span style={{ marginRight: 10 }}><StatusTag status={s} owner /></span>} />
       <div className="scroll pad room" ref={sc}>
-        {/* 위: 5단계(눌러서 지난 단계 보기) · 가운데: 종이 주문서를 크게 (크게 보기 버튼) */}
-        <div className="card ownsteps"><Steps status={s} onPick={setStepSel} sel={stepSel} /></div>
+        {/* 위: 5단계 진행 막대(눌러서 단계 설명 · 있었던 일) · 가운데: 종이 주문서 (크게 보기) */}
+        <div className="card ownsteps"><Steps order={o} onPick={setStepSel} sel={stepSel} /></div>
         {stepSel != null && <StepDetail order={o} i={stepSel} onClose={() => setStepSel(null)} />}
         <div className="paperwrap">
           <OrderPaper order={o} />
@@ -535,53 +518,76 @@ export function OwnerOrderDetail({ params, path }) {
         </div>
         {s === 'requested' && (
           <div className="card pad todo newreq">
-            {lastRevise?.summary && <div className="note pink" style={{ marginBottom: 8 }}>손님이 주문을 고쳤어요 · <b>{lastRevise.summary}</b></div>}
             {!v.ok && <ul className="rules" style={{ marginBottom: 8 }}>{checks.filter((c) => !c.ok).map((c, i) => <li key={i} className="w"><i>!</i><span>{c.t}</span></li>)}</ul>}
-            {isPeak(store, x.date) && <div className="note pink" style={{ marginBottom: 8 }}>성수기 날짜 주문이에요 · 예약금 100% · 손님은 주문을 바꿀 수 없어요</div>}
+            {isPeak(store, x.date) && <div className="note pink" style={{ marginBottom: 8 }}>성수기 날짜 주문이에요 · 손님은 주문을 바꿀 수 없어요</div>}
             <div className="row"><span className="grow"><b>최종 금액</b><div className="xs muted">손님에게는 예상가 {range(o.est?.lo, o.est?.hi, true)}로 보였어요</div></span><div className="pricerow" style={{ border: 0, padding: 0 }}><PriceInput value={price} onChange={(vv) => setPrice(vv ?? 0)} /></div></div>
             <div className="btns" style={{ marginTop: 10 }}>
               <button className="btn ghost" onClick={() => { if (confirm('이 주문을 거절할까요?')) { act(o.id, 'o', 'decline'); toast('주문을 거절했어요'); } }}>거절</button>
-              <button className="btn line" onClick={() => setChg(true)}><Icon n="edit" size="sm" />수정 제안</button>
-              <button className="btn ok" style={{ flex: 2.2 }} onClick={() => { act(o.id, 'o', 'approve', { price }); toast(`주문을 받았어요 · 손님에게 '주문되었습니다'를 보냈어요`); }}>주문 받기 · {man(price || 0)}</button>
+              <button className="btn line" onClick={() => setChg(true)}><Icon n="edit" size="sm" />수정 제안 보내기</button>
             </div>
-            <div className="xs muted" style={{ marginTop: 8 }}>고칠 게 있으면 아래 채팅으로 손님께 바로 말해 주세요. 예) “문구는 가운데로 할게요”</div>
+            <button className="btn ok block" style={{ marginTop: 8 }} onClick={() => { act(o.id, 'o', 'approve', { price }); toast('주문을 확정했어요 · 손님에게 결제 방법을 고르라고 알렸어요'); }}>주문 받기(확정) · {man(price || 0)}</button>
           </div>
         )}
-        {s === 'change' && <div className="note warn" style={{ marginTop: 10 }}>손님에게 수정 제안({won(o.proposedPrice)})을 보냈어요. 손님이 수락하면 확정돼요.</div>}
+        {s === 'change' && (myTurn ? (
+          <div className="card pad todo">
+            <div className="b">손님이 주문서 수정을 요청했어요. 확인해 주세요</div>
+            <div className="small muted" style={{ margin: '4px 0 8px' }}>수정 {o.changeRound || 1}번째 · 아래 대화의 수정 카드에서 바뀐 주문서를 볼 수 있어요.</div>
+            <div className="btns"><button className="btn line sm" onClick={() => setChg(true)}>수정 제안 보내기</button><button className="btn ok sm" style={{ flex: 2 }} onClick={() => { act(o.id, 'o', 'accept'); toast('손님 안으로 확정했어요'); }}>이대로 확정</button></div>
+          </div>
+        ) : <div className="note warn" style={{ marginTop: 10 }}>손님에게 수정 제안{o.proposedPrice != null ? `(${won(o.proposedPrice)})` : ''}을 보냈어요. 손님이 확정하면 알려 드려요.</div>)}
         {s === 'confirmed' && (
           <div className="card pad todo">
-            <div className="row"><span className="grow b">{o.needProof ? '손님이 시안 수정을 요청했어요' : '확정된 주문이에요'}</span>{dep > 0 && <button className={`deptog ${o.paid ? 'on' : ''}`} onClick={() => { act(o.id, 'o', 'paid', { paid: !o.paid }); toast(o.paid ? '입금 확인을 취소했어요' : '입금 확인! 손님에게 알렸어요'); }}>{o.paid ? '입금 확인 ✓' : '입금 대기'}</button>}</div>
-            {o.needProof && lastFix && <div className="note pink" style={{ marginTop: 6 }}>{evText(lastFix, o)}</div>}
+            <div className="row"><span className="grow b">확정됐어요 · 손님이 결제 방법을 고르고 있어요</span></div>
             <div className="row" style={{ marginTop: 8 }}><span className="grow small muted">확정 금액</span><b className="pink" style={{ fontSize: 18 }}>{won(o.finalPrice)}</b></div>
-            {dep > 0 && <div className="small" style={{ marginTop: 6, fontWeight: 600 }}>예약금 {depPct}%{isPeak(store, x.date) ? ' (성수기)' : ''} · <b>{won(dep)}</b></div>}
+            <button className="btn line block sm" style={{ marginTop: 8 }} onClick={payok}>먼저 입금 확인 · 제작 시작</button>
+          </div>
+        )}
+        {s === 'paying' && (
+          <div className="card pad todo newreq">
+            <div className="b">결제 방법: {PAY_NAME[o.payMethod] || '현금 이체'}{o.payMethod !== 'card' ? ' · 입금했대요' : ''}</div>
+            <div className="small muted" style={{ margin: '4px 0 8px' }}>{o.payMethod === 'card' ? '픽업 때 카드로 받아요. 준비되면 제작을 시작해 주세요.' : '통장에 들어왔는지 확인하고 눌러 주세요.'}</div>
+            <div className="row"><span className="grow small muted">확정 금액</span><b className="pink" style={{ fontSize: 18 }}>{won(o.finalPrice)}</b></div>
+            <button className="btn go block" style={{ marginTop: 10 }} onClick={payok}>{o.payMethod === 'card' ? '제작 시작 →' : '입금 확인 · 제작 시작 →'}</button>
+          </div>
+        )}
+        {s === 'paid' && (
+          <div className="card pad todo">
+            <div className="b">입금 확인됐어요</div>
+            <button className="btn go block" style={{ marginTop: 10 }} onClick={() => { act(o.id, 'o', 'advance', { to: 'making' }); toast('제작을 시작했어요'); }}>제작 시작 →</button>
+          </div>
+        )}
+        {s === 'proof' && <div className="note warn" style={{ marginTop: 10 }}>손님이 시안을 확인하고 있어요. 확정하거나 수정 요청하면 알려 드려요.</div>}
+        {s === 'making' && (
+          <div className="card pad todo">
+            <div className="row"><span className="grow b">{o.needProof ? '손님이 시안 수정을 요청했어요' : '제작 중이에요'}</span><span className="tag mute">{PAY_NAME[o.payMethod] || '결제'}{o.paid ? ' ✓' : ''}</span></div>
+            {o.needProof && lastFix && <div className="note pink" style={{ marginTop: 6 }}>{evText(lastFix, o)}</div>}
             <input className="inp" style={{ marginTop: 8 }} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="시안과 함께 보낼 말 (선택)" maxLength={200} />
             <div className="btns" style={{ marginTop: 8 }}>
               <PhotoPick className="btn line sm" onPick={sendProof}><Icon n="image" size="sm" />시안 사진 보내기</PhotoPick>
               <button className="btn line sm" onClick={() => sendProof(null)}><Icon n="cake" size="sm" />앱 시안으로 확인받기</button>
             </div>
-            <button className="btn go block" style={{ marginTop: 8 }} onClick={() => { act(o.id, 'o', 'advance', { to: 'making' }); toast('제작을 시작했어요'); }}>{o.needProof ? '시안 없이 제작 시작 →' : '제작 시작 →'}</button>
-            <button className="btn xs ghost block" style={{ marginTop: 8 }} onClick={async () => { const r = await shareText({ title: '주문 확정 안내', text: confirmText() }); toast(r === 'copied' ? '안내 문구를 복사했어요. 손님 카톡에 붙여 넣으세요' : r === 'shared' ? '손님에게 보냈어요' : '공유를 취소했어요'); }}><Icon n="chat" size="sm" /> 카톡·문자로도 확정 안내 보내기</button>
+            <button className="btn go block" style={{ marginTop: 10 }} onClick={() => { act(o.id, 'o', 'advance', { to: 'ready' }); toast('손님에게 케이크가 다 됐다고 알렸어요'); }}>제작 완료 · 픽업 준비 →</button>
           </div>
         )}
-        {s === 'proof' && <div className="note warn" style={{ marginTop: 10 }}>손님이 시안을 확인하고 있어요. 확정하거나 수정 요청하면 알려 드려요.</div>}
-        {['making', 'ready'].includes(s) && (
+        {s === 'ready' && (
           <div className="card pad todo">
-            <div className="row"><span className="grow b">{s === 'making' ? '제작 중이에요' : '픽업을 기다리고 있어요'}</span>{dep > 0 && <button className={`deptog ${o.paid ? 'on' : ''}`} onClick={() => act(o.id, 'o', 'paid', { paid: !o.paid })}>{o.paid ? '입금 확인 ✓' : '입금 대기'}</button>}</div>
-            <button className="btn go block" style={{ marginTop: 10 }} onClick={() => { act(o.id, 'o', 'advance', { to: nextStatus(s) }); toast(`${NEXT_LABEL[s]} 처리했어요`); }}>{NEXT_LABEL[s]} →</button>
+            <div className="row"><span className="grow b">픽업을 기다리고 있어요</span>{o.payMethod === 'card' && <span className="tag pink">픽업 때 카드 결제</span>}</div>
+            <button className="btn go block" style={{ marginTop: 10 }} onClick={() => pickupDone(o)}>픽업 완료 →</button>
           </div>
         )}
+        {LIVE.includes(s) && s !== 'ready' && <button className="btn line block sm" style={{ marginTop: 10 }} onClick={() => setChg(true)}><Icon n="edit" size="sm" />수정 제안 보내기</button>}
         {o.review && <div className="card pad" style={{ marginTop: 12 }}><div className="b small">손님 후기</div><Stars n={o.review.stars} /><div className="small">{o.review.text}</div></div>}
         {['done', 'ready', 'making'].includes(s) && st.shop && (st.shop.portfolio.some((p) => p.fromOrder === o.id)
           ? <div className="note ok" style={{ marginTop: 12 }}>이 케이크는 가게 작품에 들어가 있어요</div>
           : <button className="btn sec block sm" style={{ marginTop: 12 }} onClick={() => { const { date, time, request, allergy, ...d } = x; patchShop((sh) => ({ portfolio: [{ id: 'p' + Date.now(), fromOrder: o.id, design: d, caption: `${sizeOf(x.size).name} ${designOf(x.design).name}`, src: (o.proofImg && o.imgs?.[o.proofImg]) || undefined }, ...sh.portfolio].slice(0, 12) })); toast('가게 작품에 추가했어요'); }}><Icon n="image" size="sm" /> 이 케이크를 가게 작품에 추가</button>)}
-        {['confirmed', 'proof', 'making', 'ready'].includes(s) && <button className="btn line block sm" style={{ marginTop: 12 }} onClick={async () => { const ok = await copyText(pickupNotice(o, st.shop)); toast(ok ? '픽업 전 안내를 복사했어요. 손님 카톡에 붙여 넣어 주세요' : '복사하지 못했어요'); }}><Icon n="copy" size="sm" />픽업 전 안내 복사 (시간 · 위치 · 보관법 · 초)</button>}
-        <Thread order={o} role="o" />
+        {LIVE.includes(s) && <button className="btn line block sm" style={{ marginTop: 12 }} onClick={async () => { const ok = await copyText(pickupNotice(o, st.shop)); toast(ok ? '픽업 전 안내를 복사했어요. 손님 카톡에 붙여 넣어 주세요' : '복사하지 못했어요'); }}><Icon n="copy" size="sm" />픽업 전 안내 복사 (시간 · 위치 · 보관법 · 초)</button>}
+        <Thread order={o} role="o" onCounter={() => setChg(true)} />
         {o.customer?.phone && !o.sample && <div className="row" style={{ marginTop: 12 }}><a className="btn xs line" href={`tel:${o.customer.phone}`}><Icon n="phone" size="sm" />전화</a><a className="btn xs line" href={`sms:${o.customer.phone}`}><Icon n="chat" size="sm" />문자</a></div>}
         <div style={{ height: 12 }} />
       </div>
-      {!['declined', 'canceled'].includes(s) && <Composer order={o} role="o" quick={s === 'requested' ? REQ_QUICK : TEMPLATES.slice(0, 3)} />}
+      {!['declined', 'canceled'].includes(s) && <Composer order={o} role="o" quick={s === 'requested' ? O_QUICK.slice(0, 1) : O_QUICK.slice(1)} />}
       {zoom && <PaperZoom order={o} onClose={() => setZoom(false)} />}
-      <OwnerChangeSheet open={chg} onClose={() => setChg(false)} order={o} shop={st.shop} price0={price ?? o.est?.lo ?? 0} />
+      <ChangeSheet open={chg} onClose={() => setChg(false)} order={o} role="o" store={store} />
     </div>
   );
 }

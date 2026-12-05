@@ -126,12 +126,11 @@ export function CakeView({ o, fancy = false, bg = true, className, style }) {
 }
 
 // 상태 꼬리표 (iAKE v2): 손님 = 가게에 전달됨(회색) · 결제 완료·제작 중(분홍) / 사장님 = 새 요청(분홍) · 확정·제작·픽업 대기(초록) · 완료(회색)
-const C_TAG = { requested: ['가게에 전달됨', 'mute'], confirmed: ['주문 확정', 'pink'], making: ['제작 중', 'pink'], ready: ['픽업 대기', 'pink'], done: ['픽업 완료', 'mute'], declined: ['가게가 거절했어요', 'mute'] };
-const O_TAG = { requested: ['새 요청', 'newreq'], change: ['고객 답 대기', 'warn'], proof: ['시안 확인 중', 'warn'], confirmed: ['주문 확정', 'pink'], making: ['제작 중', 'pink'], ready: ['픽업 대기', 'pink'], done: ['픽업 완료', 'mute'], declined: ['거절함', 'mute'] };
+const C_TAG = { requested: ['가게에 전달됨', 'mute'], change: ['주문서 수정 중', 'warn'], confirmed: ['확정 · 결제해 주세요', 'pink'], paying: ['입금 확인 중', 'warn'], paid: ['입금 확인됨', 'pink'], proof: ['시안 확인해 주세요', 'warn'], making: ['제작 중', 'pink'], ready: ['픽업 대기', 'pink'], done: ['픽업 완료', 'mute'], declined: ['가게가 거절했어요', 'mute'] };
+const O_TAG = { requested: ['새 요청', 'newreq'], change: ['수정 주고받는 중', 'warn'], confirmed: ['확정 · 결제 전', 'pink'], paying: ['결제 확인 필요', 'newreq'], paid: ['입금 확인', 'pink'], proof: ['시안 확인 중', 'warn'], making: ['제작 중', 'pink'], ready: ['픽업 대기', 'pink'], done: ['픽업 완료', 'mute'], declined: ['거절함', 'mute'] };
 export function StatusTag({ status, owner, paid }) {
   const s = STATUS[status] || { name: status, tone: 'mute' };
   let [name, tone] = (owner ? O_TAG : C_TAG)[status] || [s.name, s.tone];
-  if (!owner && paid && ['confirmed', 'proof', 'making'].includes(status)) [name, tone] = ['결제 완료 · 제작 중', 'pink'];
   return <span className={`tag ${tone}`}>{name}</span>;
 }
 export function Stars({ n = 5, size = 14 }) {
