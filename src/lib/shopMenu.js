@@ -68,6 +68,21 @@ export function sizesOf(store, SIZES) {
 // 대표 케이크 (사장님이 등록) — kind: 'lettering'(레터링·주문 케이크) | 'plain'(일반 케이크: 사이즈·픽업만 고르면 주문)
 export const sigsOf = (store) => (store?.signature || []).filter((x) => x?.name);
 
+// 주차 · 대기 공간 (가게 기본 정보) — shop.parking = { car: 'yes'|'near'|'no', wait: true, memo }
+export const PARKING = [['yes', '주차 가능'], ['near', '근처에 주차'], ['no', '주차 어려움']];
+export function parkingLine(p) {
+  if (!p) return '';
+  return [PARKING.find((x) => x[0] === p.car)?.[1], p.wait && '기다릴 자리 있음', p.memo?.trim()].filter(Boolean).join(' · ');
+}
+// 시간 칸 세 개 (운영·마감): 영업시간 = 픽업 받는 시간(pickupStart~End) · 무인 픽업 · 상담 가능
+export function hoursOf(ops = {}) {
+  return {
+    open: ops.pickupStart && ops.pickupEnd ? `${ops.pickupStart}~${ops.pickupEnd}` : '',
+    self: ops.selfOn && ops.selfStart && ops.selfEnd ? `${ops.selfStart}~${ops.selfEnd}` : '',
+    talk: ops.talkStart && ops.talkEnd ? `${ops.talkStart}~${ops.talkEnd}` : ops.pickupStart && ops.pickupEnd ? `${ops.pickupStart}~${ops.pickupEnd}` : '',
+  };
+}
+
 export function flavorsOf(store, rice) {
   const m = store?.menu;
   const off = m?.flavorOff || {};

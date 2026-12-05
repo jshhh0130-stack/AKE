@@ -8,15 +8,18 @@ import { nav } from '../../lib/router.js';
 import { shopLinkCode, liveStatus, onLiveStatus } from '../../lib/live.js';
 import { addSampleOrders, removeSampleOrders } from '../../lib/orders.js';
 import { copyText, shareText, DOW, won } from '../../lib/util.js';
-import { styleName } from '../../data/catalog.js';
+import { styleName, sizeOf } from '../../data/catalog.js';
+import { hoursOf } from '../../lib/shopMenu.js';
 import { heroBg } from '../customer/Store.jsx';
-import { InfoEditor, StylesEditor, MenuEditor, OpsEditor, LookEditor, NoticeEditor, PortfolioEditor, FormEditor, readiness } from './Editors.jsx';
+import { InfoEditor, MenuEditor, SigEditor, OpsEditor, LookEditor, NoticeEditor, PortfolioEditor, FormEditor, readiness } from './Editors.jsx';
 
+// 가게 등록 4단계(기본 정보 · 가격표·옵션 · 대표 케이크 · 운영·마감)는 여기서 언제든 다시 열어 고친다
 const SECTIONS = {
-  info: { t: '기본 정보', s: '이름·주소·SNS·만드는 케이크', icon: 'store' },
-  menu: { t: '가격표', s: '사이즈별 기본가 · 옵션 추가금 (한 번만)', icon: 'won' },
+  info: { t: '기본 정보', s: '이름·주소·가게 사진·SNS·소개·주차', icon: 'store', no: 1 },
+  menu: { t: '가격표·옵션', s: '사이즈별 기본가 · 맛 · 문구 위치 · 추가 옵션', icon: 'won', no: 2 },
+  sig: { t: '대표 케이크', s: '손님 주문서 맨 위와 가게 화면에 보여요', icon: 'cake', no: 3 },
   form: { t: '주문서 항목', s: '손님이 채울 항목 켜고 끄기', icon: 'list' },
-  ops: { t: '운영·마감', s: '휴무·마감·하루 주문 수·자동 확정', icon: 'calendar' },
+  ops: { t: '운영·마감', s: '영업·무인 픽업·상담 시간 · 휴무 · 마감', icon: 'calendar', no: 4 },
   look: { t: '가게 꾸미기', s: '대표 색·대표 케이크·소개글', icon: 'palette' },
   notice: { t: '안내사항·자주 묻는 질문', s: '주문 전 꼭 확인할 내용', icon: 'info' },
   portfolio: { t: '작품 사진', s: '실제 케이크 사진 올리기', icon: 'image' },
@@ -31,7 +34,7 @@ export function OwnerShop() {
   const rd = readiness(shop);
   const done = Object.fromEntries(rd.items.map(([k, , ok]) => [k, ok]));
   const hasSample = st.orders.some((o) => o.sample);
-  const photo = shop.portfolio?.find((p) => p.src)?.src;
+  const photo = shop.photos?.out || (shop.signature || []).find((x) => x?.src)?.src || shop.portfolio?.find((p) => p.src)?.src;
   return (
     <div className="screen fade">
       <div className="hdr big"><h1 style={{ paddingLeft: 12 }}>내 가게</h1><button className="more" style={{ marginRight: 14 }} onClick={() => nav(`/store/${shop.id}`)}>손님 화면 ›</button></div>
@@ -49,8 +52,8 @@ export function OwnerShop() {
             </div>
           </div>
         </div>
-        <div className="sec-t"><h3>꼭 필요한 설정</h3></div>
-        {['info', 'menu', 'ops'].map((k) => <SetRow key={k} k={k} ok={done[k]} shop={shop} />)}
+        <div className="sec-t"><h3>가게 등록 4단계</h3><span className="more">눌러서 다시 고치기</span></div>
+        {['info', 'menu', 'sig', 'ops'].map((k) => <SetRow key={k} k={k} ok={done[k]} shop={shop} />)}
         <div className="sec-t"><h3>더 설정하기</h3></div>
         {['portfolio', 'notice', 'form', 'noti'].map((k) => <SetRow key={k} k={k} ok={done[k] ?? true} shop={shop} />)}
         <div className="sec-t"><h3>그 밖에</h3></div>
@@ -70,13 +73,14 @@ export function OwnerShop() {
 function SetRow({ k, ok, shop }) {
   const S = SECTIONS[k];
   let s = S.s;
-  if (k === 'menu') { const v = Object.entries(shop.menu.sizes).filter(([, p]) => p != null); s = v.length ? v.slice(0, 3).map(([z, p]) => `${{ mini: '미니', h1: '1호', h2: '2호', h3: '3호' }[z]} ${won(p)}`).join(' · ') : S.s; }
-  if (k === 'ops') s = `${shop.ops.closedDays.length ? shop.ops.closedDays.map((d) => DOW[d]).join('·') + ' 휴무' : '휴무 없음'} · ${shop.ops.sameDay ? '당일 가능' : `${shop.ops.leadDays}일 전 마감`} · 하루 ${shop.ops.dailyMax}건${shop.ops.autoConfirm ? ' · 자동 확정' : ''}`;
+  if (k === 'menu') { const v = [...Object.entries(shop.menu.sizes).filter(([, p]) => p != null).map(([z, p]) => [sizeOf(z).name, p]), ...(shop.menu.customSizes || []).map((z) => [z.name, z.price])]; s = v.length ? v.slice(0, 3).map(([n, p]) => `${n} ${won(p)}`).join(' · ') + (v.length > 3 ? ` 외 ${v.length - 3}개` : '') : S.s; }
+  if (k === 'sig') { const g = (shop.signature || []).filter((x) => x?.name); const pl = g.filter((x) => x.kind === 'plain').length; s = g.length ? `${g.length}개 · 레터링 ${g.length - pl} · 일반 ${pl}` : S.s; }
+  if (k === 'ops') { const h = hoursOf(shop.ops); s = `영업 ${h.open}${h.self ? ` · 무인 ${h.self}` : ''} · ${shop.ops.closedDays.length ? shop.ops.closedDays.map((d) => DOW[d]).join('·') + ' 휴무' : '휴무 없음'} · ${shop.ops.sameDay ? '당일 가능' : `${shop.ops.leadDays}일 전 마감`} · 하루 ${shop.ops.dailyMax}건`; }
   if (k === 'portfolio') s = `${shop.portfolio.length}개 · 손님이 가장 많이 보는 곳이에요`;
   return (
     <button className={`setrow ${ok ? 'done' : ''}`} onClick={() => nav(`/o/shop/${k}`)}>
       <span className="ic">{['noti', 'form'].includes(k) ? <Icon n={S.icon} /> : ok ? '✓' : '+'}</span>
-      <div className="grow"><div className="t">{S.t}</div><div className="s">{s}</div></div>
+      <div className="grow"><div className="t">{S.no ? <span className="stepno">{S.no}단계</span> : null}{S.t}</div><div className="s">{s}</div></div>
       <Icon n="right" size="sm" />
     </button>
   );
@@ -119,8 +123,9 @@ export function ShopEdit({ params }) {
     <div className="screen">
       <Header title={S.t} fallback="/o/shop" right={!['share', 'noti'].includes(k) && <span className="tag ok" style={{ marginRight: 10 }}>자동 저장</span>} />
       <div className="scroll pad" style={{ paddingBottom: 90 }}>
-        {k === 'info' && <><InfoEditor shop={shop} set={set} /><div className="lbl">만드는 케이크</div><StylesEditor shop={shop} set={set} /></>}
+        {k === 'info' && <InfoEditor shop={shop} set={set} />}
         {k === 'menu' && <MenuEditor shop={shop} set={set} />}
+        {k === 'sig' && <SigEditor shop={shop} set={set} />}
         {k === 'ops' && <OpsEditor shop={shop} set={set} />}
         {k === 'look' && <LookEditor shop={shop} set={set} />}
         {k === 'notice' && <NoticeEditor shop={shop} set={set} />}

@@ -41,6 +41,9 @@ export const NEW_SHOP = (base = {}) => ({
   notices: NOTICE_PRESETS.slice(0, 3),
   faq: [],
   portfolio: [],
+  photos: {}, // 가게 사진 { out: 외부, in: 내부 }
+  parking: null, // 주차·대기 공간 { car, wait, memo }
+  signature: [], // 대표 케이크 [{ id, kind: 'lettering'|'plain', name, price, size, src, desc }]
   createdAt: new Date().toISOString().slice(0, 10),
   ...base,
 });

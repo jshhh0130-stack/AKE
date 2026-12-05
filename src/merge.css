@@ -86,3 +86,41 @@
 .colpick { margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
 .colpick .chip { gap: 3px; }
 .ledit .lbl:first-of-type { margin-top: 10px; }
+/* 가게 등록 4단계 (3-2) */
+.moreset { margin-top: 18px; }
+.moreset .morebtn { margin-top: 0; }
+.morebtn small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--mute); line-height: 1.4; }
+.morebtn.on { background: var(--ink); color: #fff; }
+.th-o .morebtn.on { background: #4E6A2E; }
+.moreset-b { padding-top: 2px; }
+.shopph { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shph { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.shph .im { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--bg2); display: grid; place-items: center; color: var(--mute); }
+.shph .im img { width: 100%; height: 100%; object-fit: cover; }
+.shph .cap { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.shph .cap small { font-size: 11px; color: var(--mute); }
+.addsize { display: flex; flex-direction: column; gap: 6px; padding: 10px 0 12px; border-top: 1px dashed var(--line); }
+.addsize .row { gap: 6px; }
+.trange { gap: 6px; }
+.trange select { min-width: 0; }
+.trange > span { flex: none; color: var(--mute); }
+.creamchip { gap: 5px; }
+.creamchip i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0002; flex: none; }
+.creamchip:not(.on) { opacity: 0.55; text-decoration: line-through; }
+.sigedit { padding: 10px; margin-bottom: 8px; }
+.sigedit .se-top { display: flex; gap: 10px; align-items: flex-start; }
+.sigedit .im { flex: none; width: 84px; height: 84px; border-radius: 12px; overflow: hidden; background: var(--bg2); display: grid; place-items: center; color: var(--mute); }
+.sigedit .im img { width: 100%; height: 100%; object-fit: cover; }
+.sigedit .se-f { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sigedit .se-f .row > .w { flex: 1; min-width: 0; }
+.sigedit .se-f .row > .w .inp { width: 100%; }
+.sigedit .se-f select { width: 92px; flex: none; }
+.sigpick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; padding-bottom: 2px; }
+.sigpick::-webkit-scrollbar { display: none; }
+.sigpick button { flex: none; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 2px solid transparent; padding: 0; }
+.sigpick button.on { border-color: var(--ink); }
+.sigpick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.setrow .stepno { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; background: var(--bg2); color: var(--ink2); vertical-align: 1px; }
+.th-o .setrow .stepno { background: #EFF3E6; color: #4E6A2E; }
+.addsize .w { flex: 1; min-width: 0; }
+.addsize .w .inp { width: 100%; }

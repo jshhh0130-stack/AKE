@@ -1,20 +1,21 @@
 // 사장님 첫 등록 (4단계). 공개 정보가 있는 가게는 '우리 가게 찾기'로 미리 채워진다.
 import { useMemo, useState, useEffect } from 'react';
 import Icon from '../../components/Icon.jsx';
-import { CakeView, toast, Toggle } from '../../components/ui.jsx';
+import { toast, Toggle } from '../../components/ui.jsx';
 import { Logo } from '../../components/Logo.jsx';
 import { useApp, setState } from '../../lib/state.js';
 import { nav } from '../../lib/router.js';
-import { SEED_STORES, getStores } from '../../lib/stores.js';
+import { getStores } from '../../lib/stores.js';
 import { kakaoKeyOf, sweepSuwon, onKakao } from '../../lib/kakao.js';
 import { addSampleOrders } from '../../lib/orders.js';
 import { fromSeed } from '../../lib/claim.js';
 import { NEW_SHOP } from '../../data/demo.js';
 import { styleName } from '../../data/catalog.js';
-import { InfoEditor, StylesEditor, MenuEditor, OpsEditor, LookEditor } from './Editors.jsx';
-import { heroBg } from '../customer/Store.jsx';
+import { InfoEditor, MenuEditor, SigEditor, OpsEditor } from './Editors.jsx';
 
-const STEPS = ['기본 정보', '가격표', '운영·마감']; // 11/26 '꾸미기' 단계는 없앴다
+// 가게 등록 4단계 (12/06): 기본 정보 → 가격표·옵션 → 대표 케이크 → 운영·마감
+// 등록 뒤에도 '내 가게'에서 단계마다 다시 열어 고칠 수 있다 (/o/shop/info · menu · sig · ops)
+const STEPS = ['기본 정보', '가격표·옵션', '대표 케이크', '운영·마감'];
 
 export default function Setup() {
   const st = useApp();
@@ -79,14 +80,16 @@ export default function Setup() {
         {step === 1 && (<>
           {draft.claimed && <div className="note ok" style={{ marginBottom: 12 }}>공개 정보로 미리 채웠어요. 저장하면 이 가게가 <b>앱 주문 가능</b> 가게로 바뀌어요.</div>}
           <InfoEditor shop={draft} set={set} />
-          <div className="lbl">우리 가게가 만드는 케이크</div>
-          <StylesEditor shop={draft} set={set} />
         </>)}
         {step === 2 && (<>
-          <MenuEditor shop={draft} set={set} compact />
-          <div className="note" style={{ marginTop: 12 }}>모양·디자인·맛·토핑 추가금은 지역 평균값으로 미리 넣어 뒀어요. 등록 후 <b>내 가게 › 가격표</b>에서 언제든 바꿀 수 있어요.</div>
+          <MenuEditor shop={draft} set={set} />
+          <div className="note" style={{ marginTop: 12 }}>맛·문구 위치·추가 옵션 가격은 지역 평균값으로 미리 넣어 뒀어요. 등록 후 <b>내 가게 › 가격표·옵션</b>에서 언제든 바꿀 수 있어요.</div>
         </>)}
         {step === 3 && (<>
+          <SigEditor shop={draft} set={set} />
+          <div className="xs muted" style={{ marginTop: 12 }}>지금 안 넣어도 돼요. 등록 후 <b>내 가게 › 대표 케이크</b>에서 넣을 수 있어요.</div>
+        </>)}
+        {step === 4 && (<>
           <OpsEditor shop={draft} set={set} />
           <div className="card pad row" style={{ marginTop: 12 }}><span className="grow"><b className="small">예시 주문 넣어서 둘러보기</b><div className="xs muted">주문·매출 화면이 어떻게 보이는지 미리 볼 수 있어요. 언제든 지울 수 있어요.</div></span><Toggle on={sample} onChange={setSample} label="예시 주문" /></div>
         </>)}
