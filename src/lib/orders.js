@@ -71,6 +71,8 @@ export function applyEvent(o, ev) {
     // 결제 (실제 결제는 하지 않음): 손님이 방법을 고른다 → 사장님이 입금 확인 · 제작 시작
     case 'paymethod': n.payMethod = ev.method; if (ev.method === 'card' || ev.sent) n.status = 'paying'; break;
     case 'payok': n.status = 'making'; n.paid = n.payMethod !== 'card'; break;
+    // 장부만 고치기 (픽업 끝난 주문 · 사장님 기기에만 — 손님에게 보내지 않는다)
+    case 'ledit': n.o = { ...n.o, ...(ev.patch || {}) }; if (ev.price != null) n.finalPrice = ev.price; break;
     case 'revise': n.o = { ...n.o, ...(ev.patch || {}) }; if (ev.est) n.est = ev.est; n.prevPrice = n.finalPrice ?? n.prevPrice ?? null; n.finalPrice = null; n.status = 'requested'; break;
     case 'proof': n.status = 'proof'; n.proofImg = ev.img || null; n.needProof = false; break;
     case 'proofok': n.status = 'making'; break;
@@ -105,13 +107,14 @@ export function evText(ev, o) {
     case 'paid': return ev.by === 'c' ? `${ev.method || '간편결제'}로 ${p(ev.amount)} 결제했어요 (체험용 가상 결제)` : ev.paid ? '예약금 입금을 확인했어요. 고맙습니다!' : '입금 확인을 취소했어요';
     case 'cancel': return '주문을 취소했어요';
     case 'review': return `후기를 남겼어요 ${'★'.repeat(ev.stars || 5)}`;
+    case 'ledit': return `장부를 고쳤어요 (사장님만 보여요)${ev.changes?.length ? ` · ${ev.changes.map((c) => `${c.k} ${c.from} → ${c.to}`).join(', ')}` : ''}`;
     case 'msg': return ev.text || '';
     case 'kakao': return '카톡으로 받은 주문을 사장님이 직접 넣었어요';
     case 'img': return '';
     default: return '';
   }
 }
-export const isSystemish = (ev) => ['auto', 'advance', 'paid', 'request', 'cancel', 'review', 'accept', 'proofok', 'kakao', 'paymethod', 'payok'].includes(ev.t);
+export const isSystemish = (ev) => ['auto', 'advance', 'paid', 'request', 'cancel', 'review', 'accept', 'proofok', 'kakao', 'paymethod', 'payok', 'ledit'].includes(ev.t);
 const NOTI = { // 이벤트 → [알림 종류, 제목]
   request: ['status', '새 주문 요청'], auto: ['status', '주문 자동 확정'], approve: ['status', '주문되었습니다'], change: ['status', '사장님 수정 제안'], decline: ['status', '주문이 어렵대요'],
   accept: ['status', '손님이 제안을 수락했어요'], revise: ['status', '손님이 주문 수정을 요청했어요'], proof: ['proof', '시안이 도착했어요'], proofok: ['proof', '손님이 시안을 승인했어요'], prooffix: ['proof', '손님이 시안 수정을 요청했어요'],
@@ -136,12 +139,13 @@ export function notiOf(ev, role, o) {
 
 // 이 기기에서 그 주문의 손님/사장님 역할을 맡고 있나?
 export const sideOf = (o, s = getState()) => ({ c: !!o.mine, o: !!s.shop && s.shop.id === o.storeId });
-export const unreadOf = (o, role) => Math.max(0, (o.ev || []).filter((e) => e.by !== role && e.t !== 'img').length - (o.seen?.[role] || 0));
+const counts = (e, role) => e.by !== role && e.t !== 'img' && e.t !== 'ledit'; // 안 읽은 수에 넣는 것 (장부 고치기는 빼기)
+export const unreadOf = (o, role) => Math.max(0, (o.ev || []).filter((e) => counts(e, role)).length - (o.seen?.[role] || 0));
 export const unreadTotal = (s, role) => s.orders.filter((o) => (role === 'c' ? o.mine : s.shop && o.storeId === s.shop.id)).reduce((a, o) => a + (unreadOf(o, role) > 0 ? 1 : 0), 0)
   + (s.asks || []).filter((a) => (role === 'c' ? a.mine : s.shop && a.storeId === s.shop.id) && askUnread(a, role) > 0).length; // 가게 문의(주문 전 대화)
 export const markSeen = (id, role) => setState((s) => {
   const o = s.orders.find((x) => x.id === id); if (!o) return s;
-  const cnt = (o.ev || []).filter((e) => e.by !== role && e.t !== 'img').length;
+  const cnt = (o.ev || []).filter((e) => counts(e, role)).length;
   if ((o.seen?.[role] || 0) === cnt) return s;
   return { ...s, orders: s.orders.map((x) => (x.id === id ? { ...x, seen: { ...(x.seen || {}), [role]: cnt } } : x)) };
 });
@@ -218,10 +222,23 @@ export function diffSummary(before, patch) {
 }
 
 // 엑셀(CSV) 내보내기
-export function ordersCSV(list) {
-  const head = ['주문번호', '상태', '픽업일', '픽업시간', '주문자', '연락처', '크기', '모양', '디자인', '맛', '크림색', '문구', '글씨체', '장식·추가', '판 문구', '요청사항', '알레르기', '예상가(최소)', '예상가(최대)', '확정가', '예약금 입금', '접수일시'];
+// avg: 월별 장부용 — '금액' · '평균 단가' 열을 붙이고 맨 아래에 합계 줄 (평균 단가는 합계 줄에)
+export function ordersCSV(list, { avg = false } = {}) {
+  const head = ['주문번호', '상태', '픽업일', '픽업시간', '주문자', '연락처', '크기', '모양', '디자인', '맛', '크림색', '문구', '글씨체', '장식·추가', '판 문구', '요청사항', '알레르기', '예상가(최소)', '예상가(최대)', '확정가', '예약금 입금', '결제 방법', '접수일시'];
+  if (avg) head.push('금액', '평균 단가');
+  const amt = (o) => o.finalPrice ?? o.est?.lo ?? 0;
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = list.map((o) => [o.id, STATUS[o.status]?.name || o.status, o.o.date, o.o.time, o.customer?.name, o.customer?.phone, o.o.size, o.o.shape, o.o.design, o.o.flavor, o.o.cream, o.o.noText ? '' : o.o.text, o.o.font, [...(o.o.toppings || []), ...(o.o.extras || [])].join(' '), o.o.plateText, o.o.request, o.o.allergy, o.est?.lo, o.est?.hi, o.finalPrice, o.paid ? 'O' : '', o.createdAt]);
+  const rows = list.map((o) => {
+    const r = [o.id, STATUS[o.status]?.name || o.status, o.o.date, o.o.time, o.customer?.name, o.customer?.phone, sizeOf(o.o.size).name, o.o.shape, o.o.design, o.o.flavorName || o.o.flavor, o.o.cream, o.o.noText ? '' : o.o.text, o.o.font, [...(o.o.toppings || []), ...(o.o.extras || [])].join(' '), o.o.plateText, o.o.request, o.o.allergy, o.est?.lo, o.est?.hi, o.finalPrice, o.paid ? 'O' : '', PAY_NAME[o.payMethod] || '', o.createdAt];
+    if (avg) r.push(amt(o), '');
+    return r;
+  });
+  if (avg && list.length) {
+    const tot = list.reduce((a, o) => a + amt(o), 0);
+    const r = head.map(() => '');
+    r[0] = `합계 ${list.length}건`; r[head.length - 2] = tot; r[head.length - 1] = Math.round(tot / list.length / 100) * 100;
+    rows.push(r);
+  }
   return '﻿' + [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
 }
 export function downloadText(name, text, type = 'text/csv;charset=utf-8') {

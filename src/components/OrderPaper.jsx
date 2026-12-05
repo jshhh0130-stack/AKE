@@ -48,8 +48,9 @@ export default function OrderPaper({ order, compact = false, zoom = false, sumLa
   ].filter(Boolean);
   // 변경 기록 (손님이 주문을 고친 것)
   // 손님이 고친 것(revise) + 사장님이 수정 제안한 것(change, '사장님' 표시)
-  const log = (order.ev || []).filter((e) => e.t === 'revise' || e.t === 'change').flatMap((e) => {
-    const who = e.t === 'change' ? (e.by === 'c' ? '손님 ' : '사장님 ') : '';
+  // 장부 고치기(ledit)는 '장부' 표시
+  const log = (order.ev || []).filter((e) => e.t === 'revise' || e.t === 'change' || e.t === 'ledit').flatMap((e) => {
+    const who = e.t === 'change' ? (e.by === 'c' ? '손님 ' : '사장님 ') : e.t === 'ledit' ? '장부 ' : '';
     if (e.changes?.length) return e.changes.map((c, i) => ({ id: e.id + i, at: e.at, k: who + c.k, from: c.from, to: c.to }));
     return e.t === 'revise' && e.summary ? [{ id: e.id, at: e.at, k: '', from: '', to: e.summary }] : [];
   });

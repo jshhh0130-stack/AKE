@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import { CakeView, Header, Empty, StatusTag, Stars, toast, PhotoPick, PriceInput, Sheet, Seg, Portal } from '../components/ui.jsx';
 import { useApp, patchShop } from '../lib/state.js';
 import { nav, queryOf } from '../lib/router.js';
-import { getStores, shopToStore, mapLinks, dayStatus, slotsOf, canOrderInApp, isPeak, depositOf } from '../lib/stores.js';
+import { getStores, shopToStore, mapLinks, canOrderInApp, isPeak } from '../lib/stores.js';
 import { estimate, ruleCheck, verdictOf } from '../lib/price.js';
 import { act, evText, markSeen, changeList, isSystemish, STEPS, stepOf, LIVE, PAY_NAME } from '../lib/orders.js';
 import { flavorsOf, addonsOf, sizesOf, textPosOf } from '../lib/shopMenu.js';
@@ -15,10 +15,9 @@ import { liveStatus, onLiveStatus } from '../lib/live.js';
 import { orderView, orderText, decoList, flavorName, pickupNotice } from '../lib/ordertext.js';
 import { orderLink, giftLink } from '../lib/share.js';
 import { loadImage, toDataURL } from '../lib/image.js';
-import { won, man, range, fmtDate, relDay, ago, maskName, maskPhone, shareText, copyText, today, addDays, ymd, DOW, textLen } from '../lib/util.js';
-import { SHAPES, SIZES, CREAMS, TEXT_COLORS, FONTS, sizeOf, designOf, creamOf, fontOf, textColorOf, optName } from '../data/catalog.js';
+import { won, man, range, fmtDate, relDay, ago, maskName, maskPhone, shareText, copyText } from '../lib/util.js';
+import { SHAPES, SIZES, sizeOf, designOf, creamOf, fontOf, textColorOf, optName } from '../data/catalog.js';
 import OrderThumb from '../components/OrderThumb.jsx';
-import { PaidCake } from '../components/HandDrawn.jsx';
 import OrderPaper from '../components/OrderPaper.jsx';
 
 // 진행 막대 5단계 (요청 → 확정 → 결제 → 제작 → 픽업) · 단계를 누르면 그 단계 설명과 있었던 일이 열린다
@@ -106,11 +105,12 @@ function Summary({ order, role, open, setOpen, stepSel, onStep }) {
 }
 
 function Thread({ order, role, onCounter }) {
-  const evs = (order.ev || []).filter((e) => e.t !== 'img');
+  // 장부 고치기(ledit)는 사장님만 보는 기록 — 손님 대화에는 안 보인다
+  const evs = (order.ev || []).filter((e) => e.t !== 'img' && (e.t !== 'ledit' || role === 'o'));
   return (
     <div className="thread">
       {evs.map((ev) => {
-        const mine = ev.by === role, sys = ev.by === 's';
+        const mine = ev.by === role, sys = ev.by === 's' || ev.t === 'ledit';
         const text = evText(ev, order);
         const img = ev.img ? order.imgs?.[ev.img] : null;
         if (sys || (isSystemish(ev) && ev.t !== 'request' && !ev.msg && ['advance', 'paid'].includes(ev.t))) {
@@ -398,7 +398,7 @@ export function reorder(order) {
 // ───────── 사장님 화면 ─────────
 // 수정 제안 보내기(사장님) · 수정 요청 보내기(손님) — 같은 모양의 시트
 // 고칠 수 있는 것: 날짜·시간 · 사이즈·맛·옵션 · 문구·문구 위치 · 금액(사장님) · 메모. 상대가 '이대로 확정'하면 그대로 확정
-function ChangeSheet({ open, onClose, order, role, store }) {
+export function ChangeSheet({ open, onClose, order, role, store }) {
   const owner = role === 'o';
   const pending = order.status === 'change' ? order.proposedPatch || {} : {};
   const base = { ...order.o, ...pending };
@@ -432,7 +432,7 @@ function ChangeSheet({ open, onClose, order, role, store }) {
       {afterPayOf(order) && <div className="paynote2">결제 뒤 수정이에요. 금액이 바뀌면 차액은 사장님과 따로 정해요.</div>}
       {owner && <><div className="lbl">금액</div><div className="pricerow" style={{ border: 0, padding: 0 }}><PriceInput value={price} onChange={(v) => setPrice(v ?? 0)} /></div></>}
       <div className="lbl">픽업 날짜 · 시간</div>
-      <div className="row"><input type="date" className="inp grow" value={cur.date || ''} onChange={(e) => set({ date: e.target.value })} /><input type="time" className="inp" style={{ width: 120 }} value={cur.time || ''} onChange={(e) => set({ time: e.target.value })} /></div>
+      <div className="row"><input type="date" className="inp grow" value={cur.date || ''} onChange={(e) => set({ date: e.target.value })} /><input type="time" className="inp" style={{ width: 148, flex: 'none' }} value={cur.time || ''} onChange={(e) => set({ time: e.target.value })} /></div>
       {sizes.length > 0 && <><div className="lbl">사이즈</div><div className="chips wrap">{sizes.map((z) => <button key={z.id} className={`chip sm ${cur.size === z.id ? 'on' : ''}`} onClick={() => set({ size: z.id })}>{z.name}</button>)}</div></>}
       {!plain && <><div className="lbl">맛</div><div className="chips wrap">{flavors.map((fl) => <button key={fl.id} className={`chip sm ${cur.flavor === fl.id ? 'on' : ''}`} onClick={() => set({ flavor: fl.id, flavorName: fl.custom ? fl.name : undefined })}>{fl.name}</button>)}</div></>}
       {!plain && addons.length > 0 && <><div className="lbl">추가 옵션</div><div className="chips wrap">{addons.map((x) => <button key={x.id} className={`chip sm ${(cur.addons || []).includes(x.id) ? 'on' : ''}`} onClick={() => tog(x.id)}>{x.name}</button>)}</div></>}

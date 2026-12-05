@@ -78,7 +78,7 @@ export function RoleSelect() {
           <span className="lbl">사장님{st.role === 'owner' && <em className="last">지난번 선택</em>}</span>
           <h3>사장님용</h3>
           <p>가게 등록하고<br />주문 받기</p>
-          <ul><Li>3분이면 가게 등록</Li><Li>주문이 실시간 도착</Li><Li>매출·장부·근무기록</Li></ul>
+          <ul><Li>3분이면 가게 등록</Li><Li>주문이 실시간 도착</Li><Li>매출·월별 장부</Li></ul>
           <img className="art" src={`${BASE}brand/role-owner.png`} alt="" />
         </button>
       </div>
