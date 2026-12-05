@@ -47,7 +47,7 @@ export function Settings() {
             2. 결제 계정 등록(카드 필요 · 매달 무료 사용량 안에서는 청구되지 않아요)<br />
             3. ‘API 및 서비스 › 라이브러리’에서 <b>Maps JavaScript API</b>와 <b>Places API (New)</b> 사용 설정<br />
             4. ‘사용자 인증 정보 › API 키 만들기’ → 키 복사<br />
-            5. 키 제한: 웹사이트에 <b>https://iljhtf514-stack.github.io/*</b> 추가 (다른 사람이 못 쓰게)<br />
+            5. 키 제한: 웹사이트에 <b>https://jshhh0130-stack.github.io/*</b> 추가 (다른 사람이 못 쓰게)<br />
             6. 여기에 붙여 넣고 ‘저장하고 확인’
           </details>
         </div>

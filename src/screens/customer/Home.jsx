@@ -4,7 +4,7 @@ import MapView from '../../components/MapView.jsx';
 import { loadKakao, kakaoKeyOf, sweepSuwon, onKakao, kakaoStatus, kakaoFind } from '../../lib/kakao.js';
 import { startTour } from '../../components/Tour.jsx';
 import { LocShareSheet, myLocation } from '../../components/Share.jsx';
-import { CustomerTabBar, hubVer } from '../../components/TabBar.jsx';
+import { CustomerTabBar } from '../../components/TabBar.jsx';
 import { Sheet, CakeView, toast, PhotoPick, Loading, useBackClose } from '../../components/ui.jsx';
 import { AiOrb, OrbWait } from '../../components/AiOrb.jsx';
 import { NotiBell } from '../../components/Noti.jsx';
@@ -335,7 +335,6 @@ export default function CustomerHome() {
           <button className={`mfab ${st.loc.src === 'gps' ? 'on' : ''}`} onClick={locate} aria-label="내 위치"><Icon n="gps" /></button>
           <button className="mfab" onClick={() => setShareOpen(true)} aria-label="위치 공유"><Icon n="share" /></button>
         </div>
-        {hubVer() === '4' && <button className="mmake" style={{ bottom: `calc(var(--tab) + var(--sb) + ${lower + 12}px)` }} onClick={() => nav('/c/make')}><Icon n="sparkle" size="sm" />AI로 만들고 견적 받기</button>}
 
         {cardMode ? (
           <div className="mcardwrap">

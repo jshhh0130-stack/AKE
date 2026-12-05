@@ -64,7 +64,7 @@ export function OCard({ o, quick = true, list = false }) {
         {quick && req && (
           <div className="acts3" onClick={(e) => e.stopPropagation()}>
             <button className="btn sm ghost" onClick={decline}>거절</button>
-            <button className="btn sm line" onClick={() => nav(`/o/order/${o.id}?edit=1`)}><Icon n="chat" size="sm" />대화로 수정</button>
+            <button className="btn sm line" onClick={() => nav(`/o/order/${o.id}?edit=1`)}><Icon n="edit" size="sm" />수정 제안</button>
             <button className="btn sm ok2" onClick={approve}>주문 받기 · {man(o.est.lo)}</button>
           </div>
         )}
@@ -89,7 +89,7 @@ export function OCard({ o, quick = true, list = false }) {
       {quick && req && (
         <div className="acts2" onClick={(e) => e.stopPropagation()}>
           <button className="btn sm ghost" onClick={decline}>거절</button>
-          <button className="btn sm line" onClick={() => nav(`/o/order/${o.id}?edit=1`)}>대화로 수정</button>
+          <button className="btn sm line" onClick={() => nav(`/o/order/${o.id}?edit=1`)}>수정 제안</button>
           <button className="btn sm ok2" onClick={approve}>주문 받기 · {man(o.est.lo)}</button>
         </div>
       )}
@@ -107,7 +107,7 @@ function ReqSheet({ o }) {
       <OrderPaper order={o} compact />
       <div className="acts3" onClick={(e) => e.stopPropagation()}>
         <button className="btn sm ghost" onClick={decline}>거절</button>
-        <button className="btn sm line" onClick={() => nav(`/o/order/${o.id}?edit=1`)}><Icon n="chat" size="sm" />대화로 수정</button>
+        <button className="btn sm line" onClick={() => nav(`/o/order/${o.id}?edit=1`)}><Icon n="edit" size="sm" />수정 제안</button>
         <button className="btn sm ok2" onClick={approve}>주문 받기 · {man(o.est.lo)}</button>
       </div>
     </div>

@@ -162,9 +162,8 @@ function ChangeCard({ ev, order, role, mine }) {
   );
 }
 
-function Composer({ order, role, quick = [], seed = null }) {
+function Composer({ order, role, quick = [] }) {
   const [text, setText] = useState('');
-  useEffect(() => { if (seed) setText(seed.t || ''); }, [seed]); // 사장님 '대화로 수정'을 누르면 입력창을 비우고 바로 쓰게
   const live = useLive();
   const send = () => { const t = text.trim(); if (!t) return; act(order.id, role, 'msg', { text: t.slice(0, 500) }); setText(''); };
   const sendPhoto = async (file) => {
@@ -487,9 +486,7 @@ function PaperZoom({ order, onClose }) {
   );
 }
 const TEMPLATES = ['주문 잘 받았어요! 미리보기 그대로 만들어 드릴게요 :)', '문구 위치는 가운데로 해 드릴게요.', '캐릭터는 저작권 때문에 비슷한 느낌으로 그려 드려요.', '그날은 주문이 많아 다른 시간은 어떠세요?', '요청하신 장식 때문에 금액이 조금 추가돼요.'];
-// 새 요청일 때 빠른 답장 (수정은 버튼 대신 채팅으로)
-// 대화로 수정할 때 빠른 문장 (눌러서 고쳐 보내기)
-const FIX_QUICK = ['문구 한 번만 더 확인해 주세요!', '그날은 어려워서 다른 날·시간 어떠세요?', '디자인을 조금 바꿔도 괜찮을까요?', '이렇게 하면 금액이 조금 추가돼요', '사이즈를 한 단계 올리면 어떨까요?'];
+// 새 요청일 때 빠른 답장
 const REQ_QUICK = ['주문서 확인했어요! 곧 확정해 드릴게요', '문구 위치는 가운데로 해 드릴게요', '그날은 어려워서 다른 시간은 어떠세요?'];
 export function OwnerOrderDetail({ params, path }) {
   const st = useApp();
@@ -499,18 +496,8 @@ export function OwnerOrderDetail({ params, path }) {
   const [msg, setMsg] = useState('');
   const [stepSel, setStepSel] = useState(null); // 눌러서 다시 보는 단계 (0~4)
   const [zoom, setZoom] = useState(false); // 주문서 크게 보기
-  const [chg, setChg] = useState(false); // 주문서 칸 직접 고치기 (예전 '수정해서 보내기' 창 · 이제는 채팅 아래 작은 링크로만)
-  // 수정은 정해진 틀 대신 손님과 채팅으로 (11/29 준희 요청): 누르면 대화 맨 아래 + 입력창에 바로 쓰기 + 수정용 빠른 문장
-  const [fixQuick, setFixQuick] = useState(false);
-  const [seed, setSeed] = useState(null);
-  const [talkN, setTalkN] = useState(0);
-  useEffect(() => { if (queryOf(path || '').get('edit')) setTalkN(1); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!talkN) return;
-    setFixQuick(true); setSeed({ t: '', n: talkN });
-    const tm = setTimeout(() => { sc.current?.scrollTo({ top: 1e6, behavior: 'smooth' }); document.getElementById('talk-inp')?.focus(); }, 350);
-    return () => clearTimeout(tm);
-  }, [talkN]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [chg, setChg] = useState(false); // 수정 제안 보내기
+  useEffect(() => { if (queryOf(path || '').get('edit')) setChg(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sc = useRef(null);
   const n = o?.ev?.length || 0;
   // 새 요청이면 종이 주문서가 먼저 보이게 맨 위, 그 뒤로는 대화 맨 아래로
@@ -554,7 +541,7 @@ export function OwnerOrderDetail({ params, path }) {
             <div className="row"><span className="grow"><b>최종 금액</b><div className="xs muted">손님에게는 예상가 {range(o.est?.lo, o.est?.hi, true)}로 보였어요</div></span><div className="pricerow" style={{ border: 0, padding: 0 }}><PriceInput value={price} onChange={(vv) => setPrice(vv ?? 0)} /></div></div>
             <div className="btns" style={{ marginTop: 10 }}>
               <button className="btn ghost" onClick={() => { if (confirm('이 주문을 거절할까요?')) { act(o.id, 'o', 'decline'); toast('주문을 거절했어요'); } }}>거절</button>
-              <button className="btn line" onClick={() => setTalkN((k) => k + 1)}><Icon n="chat" size="sm" />대화로 수정</button>
+              <button className="btn line" onClick={() => setChg(true)}><Icon n="edit" size="sm" />수정 제안</button>
               <button className="btn ok" style={{ flex: 2.2 }} onClick={() => { act(o.id, 'o', 'approve', { price }); toast(`주문을 받았어요 · 손님에게 '주문되었습니다'를 보냈어요`); }}>주문 받기 · {man(price || 0)}</button>
             </div>
             <div className="xs muted" style={{ marginTop: 8 }}>고칠 게 있으면 아래 채팅으로 손님께 바로 말해 주세요. 예) “문구는 가운데로 할게요”</div>
@@ -592,8 +579,7 @@ export function OwnerOrderDetail({ params, path }) {
         {o.customer?.phone && !o.sample && <div className="row" style={{ marginTop: 12 }}><a className="btn xs line" href={`tel:${o.customer.phone}`}><Icon n="phone" size="sm" />전화</a><a className="btn xs line" href={`sms:${o.customer.phone}`}><Icon n="chat" size="sm" />문자</a></div>}
         <div style={{ height: 12 }} />
       </div>
-      {fixQuick && !['declined', 'canceled'].includes(s) && <div className="fixnote"><Icon n="chat" size="sm" /><span>고칠 내용은 손님과 채팅으로 정해요. 정해지면 위에서 금액을 고치고 {s === 'requested' ? '주문 받기' : '진행'}를 누르면 돼요.</span><button onClick={() => setChg(true)}>주문서 칸 직접 고치기</button></div>}
-      {!['declined', 'canceled'].includes(s) && <Composer order={o} role="o" seed={seed} quick={fixQuick ? FIX_QUICK : s === 'requested' ? REQ_QUICK : TEMPLATES.slice(0, 3)} />}
+      {!['declined', 'canceled'].includes(s) && <Composer order={o} role="o" quick={s === 'requested' ? REQ_QUICK : TEMPLATES.slice(0, 3)} />}
       {zoom && <PaperZoom order={o} onClose={() => setZoom(false)} />}
       <OwnerChangeSheet open={chg} onClose={() => setChg(false)} order={o} shop={st.shop} price0={price ?? o.est?.lo ?? 0} />
     </div>

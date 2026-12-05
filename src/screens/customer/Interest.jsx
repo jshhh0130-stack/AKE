@@ -8,8 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { HomeButton } from '../../components/Logo.jsx';
-import { CustomerTabBar, hubVer } from '../../components/TabBar.jsx';
-import { MakeHubBody } from './Make.jsx';
+import { CustomerTabBar } from '../../components/TabBar.jsx';
 import { Empty, toast, PhotoPick, Header, Loading, Portal, Sheet, useBackClose } from '../../components/ui.jsx';
 import { AiOrb } from '../../components/AiOrb.jsx';
 import AIStudio from '../../components/AIStudio.jsx';
@@ -149,23 +148,7 @@ export function Nearby() {
   return <Replace to="/c/feed" />;
 }
 // 피드 탭: 가까운 가게 카드와 정사각 사진.
-export function FeedPage({ path = '' }) {
-  const [tab, setTab] = useState(() => (queryOf(path).get('tab') === 'make' ? 'make' : 'feed'));
-  // 검토용 4번: 피드 위에 '피드 | 만들기' 탭
-  if (hubVer() === '4') return (
-    <div className="screen fade">
-      <div className="apphdr">
-        <HomeButton />
-        <div className="ftabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'feed'} className={tab === 'feed' ? 'on' : ''} onClick={() => setTab('feed')}>피드</button>
-          <button role="tab" aria-selected={tab === 'make'} className={tab === 'make' ? 'on' : ''} onClick={() => setTab('make')}>만들기<i>AI</i></button>
-        </div>
-        {tab === 'feed' && <button className="btn xs line" style={{ marginRight: 10 }} onClick={() => nav('/c/posts')}>한 장씩</button>}
-      </div>
-      {tab === 'feed' ? <ShopFeed /> : <div className="scroll pad with-tab mk mkhub" style={{ paddingTop: 4 }}><MakeHubBody /></div>}
-      <CustomerTabBar current="/c/feed" />
-    </div>
-  );
+export function FeedPage() {
   return (
     <Screen title="피드" tab="/c/feed" extra={<button className="btn xs line" style={{ marginRight: 10 }} onClick={() => nav('/c/posts')}>한 장씩</button>}>
       <ShopFeed />
