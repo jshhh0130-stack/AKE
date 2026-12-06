@@ -3,6 +3,7 @@
 // + 견적 요청을 보내는 모션: 가운데 내 케이크에서 비슷한 가게들로 요청서가 퍼져 나간다
 import { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
+import { AiOrb } from './AiOrb.jsx';
 
 const FROST = ['#F7B9C5', '#FBD3DB', '#EE9AAC'];
 
@@ -58,7 +59,8 @@ function MotionC({ done, status }) {
       <ol className="cm-steps">
         {STEPS_C.map((s, k) => (
           <li key={s} className={k < i ? 'ok' : k === i ? 'now' : ''}>
-            <i>{k < i ? <svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" /></svg> : null}</i>
+            {/* 지금 하는 단계는 점 구슬이 돈다 */}
+            <i>{k < i ? <svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" /></svg> : k === i ? <AiOrb state="shaping" size={20} /> : null}</i>
             <span>{s}{k === i && status ? <small>{clean(status)}</small> : null}</span>
           </li>
         ))}
@@ -68,13 +70,14 @@ function MotionC({ done, status }) {
 }
 
 // 화면 전체를 덮는 모션 (AI 만들기)
-export function CakeMotion({ status = '', done = false, title = '케이크를 만들고 있어요', doneTitle = '케이크가 완성됐어요' }) {
+export function CakeMotion({ status = '', done = false, title = '케이크를 만들고 있어요', doneTitle = '케이크가 완성됐어요', note = '' }) {
   return (
     <div className={`cmo v-c ${done ? 'done' : ''}`} role="status" aria-live="polite">
       <div className={`cm-c-ic ${done ? 'ok' : ''}`}><CakeSVG className="still" />{done && <span className="cmo-check"><Icon n="check" /></span>}</div>
       <h2 key={done ? 'd' : 't'} className="cm-c-t">{done ? doneTitle : title}</h2>
-      <p className="cmo-line">{done ? '잠시 후 결과를 보여 드릴게요' : 'AI가 사진을 그리고 있어요 · 보통 20초쯤 걸려요'}</p>
+      <p className="cmo-line">{done ? '잠시 후 결과를 보여 드릴게요' : 'AI가 사진을 그리고 있어요 · 보통 20~40초 걸려요'}</p>
       <MotionC done={done} status={status} />
+      {note && !done && <p className="cmo-note"><Icon n="info" size="sm" />{note}</p>}
     </div>
   );
 }

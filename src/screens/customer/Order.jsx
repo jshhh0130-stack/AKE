@@ -56,6 +56,8 @@ function initialOrder(store, from, photo, ai) {
     // AI 만들 때 고른 옵션(모양·크기·크림·글씨·장식)도 주문서에 그대로 → 예상 금액에도 반영
     const ao = ai.opts;
     if (ao) Object.assign(o, { shape: ao.shape || o.shape, size: sizes.includes(ao.size) ? ao.size : o.size, cream: ao.cream || o.cream, textColor: ao.textColor || o.textColor, font: ['jua', 'pen', 'gaegu', 'gowun'].includes(ao.font) ? ao.font : o.font, toppings: ao.toppings || [], extras: [ao.candle && 'candle', ao.plateText?.trim() && 'plate'].filter(Boolean), plateText: (ao.plateText || '').trim() });
+    // 12/06: AI 만들기에서 고른 문구 위치(주문서와 같은 칩)도 그대로
+    if (ao?.textPos) Object.assign(o, { textPos: ao.textPos, textSpot: ao.textSpot || null, textSize: ao.textSize || null, textShape: ao.textShape || null });
   } else if (from) Object.assign(o, from, { date: null, time: null, pickName: from.pickName || `지난 주문 · ${designOf(from.design).name}` });
   else if (photo && Date.now() - (photo.at || 0) < 6 * 3600e3) {
     Object.assign(o, { design: photo.design || o.design, shape: photo.shape || o.shape, cream: photo.cream || o.cream, refPhoto: photo.thumb || null }, photoToOptions(photo.ai));
@@ -90,7 +92,12 @@ export default function OrderForm({ params, path }) {
   const st = useApp();
   const store = useMemo(() => getStores(st).find((s) => s.id === params.id), [st.shop, st.found, params.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = queryOf(path);
-  const from = useMemo(() => { try { return q.get('from') ? JSON.parse(q.get('from')) : null; } catch { return null; } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const from = useMemo(() => {
+    // 다시 주문(?again=주문번호): 지난 주문의 옵션 + 참고 사진 · 날짜·시간은 비운다
+    const past = q.get('again') && st.orders.find((x) => x.id === q.get('again') && x.storeId === params.id);
+    if (past?.o) { const { date, time, textOk, ...d } = past.o; return { ...d, refPhoto: past.imgs?.ref || d.refPhoto || null }; } // eslint-disable-line no-unused-vars
+    try { return q.get('from') ? JSON.parse(q.get('from')) : null; } catch { return null; }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pickQ = q.get('pick');
   const photoQ = st.find?.photo ? { ...st.find.photo, at: st.find.at } : null;
   const aiQ = q.get('ai') && st.aiDraft ? st.aiDraft : null;

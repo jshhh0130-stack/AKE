@@ -389,10 +389,10 @@ export function CustomerOrder({ params, path }) {
     </div>
   );
 }
-// 지난 주문으로 다시 주문: 같은 가게 · 같은 옵션으로 주문서를 채워서 열고, 날짜만 비운다
+// 지난 주문으로 다시 주문: 같은 가게 · 같은 옵션(참고 사진 포함)으로 주문서를 채워서 열고, 날짜만 비운다
+// 주문 번호만 넘기고 주문서 화면에서 저장된 주문을 읽는다 (사진을 주소에 싣지 않게) · 예전 ?from= 주소도 그대로 열린다
 export function reorder(order) {
-  const { date, time, textOk, ...d } = order.o || {}; // eslint-disable-line no-unused-vars
-  nav(`/order/${order.storeId}?from=${encodeURIComponent(JSON.stringify(d))}`);
+  nav(`/order/${order.storeId}?again=${encodeURIComponent(order.id)}`);
 }
 
 // ───────── 사장님 화면 ─────────

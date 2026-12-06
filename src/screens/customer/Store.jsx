@@ -8,7 +8,8 @@ import { nav, back, queryOf } from '../../lib/router.js';
 import { getStores, distKm, fmtKm, kindLabel, canOrderInApp, mapLinks, keywordsOf, hoursOf, SEED_UPDATED } from '../../lib/stores.js';
 import { estimate, basisText } from '../../lib/price.js';
 import { storeLook } from '../../lib/cake.js';
-import { range, hash, shade } from '../../lib/util.js';
+import { range, hash, shade, won } from '../../lib/util.js';
+import { sigsOf, parkingLine, hoursOf as opsHours } from '../../lib/shopMenu.js';
 import { SIZES } from '../../data/catalog.js';
 import { AskCard } from '../Ask.jsx';
 import { usePlaces } from './Home.jsx';
@@ -25,7 +26,7 @@ function KakaoCard({ s }) {
     <div className="kcard">
       <div className="kh"><span className="ki">K</span><b className="grow">카카오맵 정보</b><a className="xs" href={L.place} target="_blank" rel="noreferrer">카카오맵에서 열기 <Icon n="right" size="sm" /></a></div>
       {k.cat && <div className="kr"><Icon n="cake" size="sm" /><span>{k.cat}</span></div>}
-      <div className="kr"><Icon n="pin" size="sm" /><span>{k.road || k.addr}{k.road && k.addr && <small>지번 {k.addr.replace(/^경기\s*/, '')}</small>}</span></div>
+      {k.road && k.addr && <div className="kr"><Icon n="pin" size="sm" /><span>지번 {k.addr.replace(/^경기\s*/, '')}</span></div>}
       {k.phone && <div className="kr"><Icon n="chat" size="sm" /><a href={`tel:${k.phone.replace(/[^\d]/g, '')}`}>{k.phone}</a></div>}
       <div className="kbtns">
         <a href={L.photos} target="_blank" rel="noreferrer"><Icon n="image" />사진 보기</a>
@@ -63,12 +64,18 @@ export default function StoreDetail({ params, path }) {
   const inApp = canOrderInApp(s);
   const links = mapLinks(s);
   const reviews = st.orders.filter((o) => o.storeId === s.id && o.review);
-  // 위쪽 큰 사진: 팀이 모은 가게 케이크 사진(대표 사진이 1번) → 구글 사진 → 사장님 작품
+  // 12/06 가게 화면 순서: ① 가게 외부·내부 사진 ② 이름·거리·예상가 ③ 정보 ④ 대표 케이크 ⑤ 케이크 사진 전체
+  // ① 위쪽 큰 사진: 사장님이 올린 가게 사진 → 팀이 모은 '가게 외부'·'가게 내부' → (없으면) 케이크 사진 → 대표 디자인 그림
   const shopPics = cakePhotos(s), place = placePhotos(s);
+  const own = [s.photos?.out && { src: s.photos.out, cap: '가게 외부' }, s.photos?.in && { src: s.photos.in, cap: '가게 내부' }].filter(Boolean);
+  const placeSlides = [...own, ...place.filter((p) => !own.some((x) => x.cap === p.k)).sort((a, b) => (b.k === '가게 외부') - (a.k === '가게 외부')).map((p) => ({ src: p.url, cap: p.k, shop: true, credit: p.credit, link: p.src }))];
   const realPhotos = [...shopPics.map((p) => ({ src: p.url, cap: photoName(p), shop: true, credit: p.credit, link: p.src })), ...(s.g?.photos || []).map((p) => ({ src: p.src, by: p.by, g: true })), ...(s.portfolio || []).filter((p) => p.src).map((p) => ({ src: p.src, cap: p.caption, sample: !!p.sample }))];
-  // 대표 디자인 (주문서 1단계와 같은 목록) · 위쪽 큰 사진은 가게 사진들을, 없으면 대표 디자인들을 옆으로 넘겨 본다
+  // 대표 디자인 (주문서 1단계와 같은 목록)
   const gallery = storeDesigns(s).map((g) => ({ ...g, caption: g.name }));
-  const slides = realPhotos.length ? realPhotos : gallery.filter((g) => g.design).map((g) => ({ design: g.design, cap: g.name }));
+  const slides = placeSlides.length ? placeSlides : realPhotos.length ? realPhotos : gallery.filter((g) => g.design).map((g) => ({ design: g.design, cap: g.name }));
+  const sigs = sigsOf(s);
+  const oh = s.ops ? opsHours(s.ops) : null;
+  const ASK = '가게에 확인해 주세요';
   const rows = SIZES.map((z) => ({ z, e: estimate(s, { size: z.id, design: 'simple', shape: 'round', cream: 'white', flavor: 'vanilla', text: '축하해' }) }))
     .filter(({ z }) => !s.menu || s.menu.sizes?.[z.id] != null);
   const hp = rows.find((r) => r.z.id === 'h1') || rows[0];
@@ -91,14 +98,14 @@ export default function StoreDetail({ params, path }) {
         </div>
       </div>
       <div className="scroll" onScroll={(e) => setSolid(e.currentTarget.scrollTop > 240)}>
-        <div className="hero" style={realPhotos.length ? undefined : { background: 'var(--yel)' }}>
+        <div className="hero" style={placeSlides.length || realPhotos.length ? undefined : { background: 'var(--yel)' }}>
           {slides.length ? (<>
             <div className="photos" onScroll={(e) => setPi(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
               {slides.map((p, i) => (p.src ? <img key={i} src={p.src} alt="" {...(i > 0 ? { loading: 'lazy', decoding: 'async' } : {})} referrerPolicy="no-referrer" onClick={() => p.g && setGPhoto(p)} />
                 : <div key={i} className="slide"><div className="cake"><CakeView o={p.design} bg={false} fancy /></div></div>))}
             </div>
             {slides.length > 1 && <span className="cnt">{Math.min(pi, slides.length - 1) + 1} / {slides.length}</span>}
-            {slides[pi]?.shop ? <a className="hcap" href={slides[pi].link} target="_blank" rel="noreferrer">{slides[pi].cap} · 사진 출처 {slides[pi].credit} ›</a> : slides[pi]?.g ? <span className="hcap">사진: 구글 지도</span> : slides[pi]?.sample ? <span className="hcap">예시 사진</span> : !realPhotos.length && <span className="hcap">스타일 예시 그림</span>}
+            {slides[pi]?.shop ? <a className="hcap" href={slides[pi].link} target="_blank" rel="noreferrer">{slides[pi].cap} · 사진 출처 {slides[pi].credit} ›</a> : slides[pi]?.g ? <span className="hcap">사진: 구글 지도</span> : slides[pi]?.sample ? <span className="hcap">예시 사진</span> : slides[pi]?.src && slides[pi]?.cap ? <span className="hcap">{slides[pi].cap}</span> : !realPhotos.length && <span className="hcap">스타일 예시 그림</span>}
           </>) : (<>
             <div className="cake"><CakeView o={hero} bg={false} fancy /></div>
             <span className="hcap">스타일 예시 그림</span>
@@ -108,30 +115,71 @@ export default function StoreDetail({ params, path }) {
         <div className="shead">
           <div className="row" style={{ gap: 6 }}>{kindTag}{s.sameDay && <span className="tag pink">당일 픽업</span>}</div>
           <h2>{s.name}</h2>
-          {/* 가게마다 같은 틀: 1호 기본 가격 / [거리] [키워드] [영업시간 · 휴무] */}
+          {/* ② 이름 · 거리 · 예상가 (입점 전 가게는 '예상 견적') */}
           <div className="pricehead">
             <b>{hp ? manwon(hp.e.lo) : '가격 정보 없음'}</b>
-            {hp && <span>{hp.z.name} {s.menu || s.price ? '예상가' : '평균 추정'}</span>}
+            {hp && <span>{hp.z.name} {inApp ? '예상가' : s.menu || s.price ? '예상 견적' : '평균 추정'}</span>}
           </div>
           <div className="factchips">
             {placed && <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="6.5" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" /></svg>{fmtKm(d)}{s.geo === 'area' ? ' (대략)' : ''}</span>}
-            {keywordsOf(s, 1).map((k) => <span key={k}>{k}</span>)}
-            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>{hrs.time || '영업시간 확인 필요'}{hrs.off && <small> · {hrs.off}</small>}</span>
+            {keywordsOf(s, 2).map((k) => <span key={k}>{k}</span>)}
           </div>
-          {(s.k?.road || s.addr) && <div className="saddr"><Icon n="pin" size="sm" /><span>{s.k?.road || s.addr}</span></div>}
           {s.g?.closed && <div className="note warn" style={{ marginTop: 10 }}>구글 지도에는 ‘폐업’으로 표시돼 있어요. 방문 전에 꼭 확인해 주세요.</div>}
           {!inApp && <div className="note" style={{ marginTop: 10 }}>아직 에이크 입점 전인 가게예요. 주문서를 완성하면 <b>가게 카톡·인스타로 그대로 보낼 수 있게</b> 정리해 드려요.{unsure && s.kind === 'public' ? <><br /><span className="xs">공개 목록 기준 정보예요. 방문 전에 영업 여부를 확인해 주세요.</span></> : null}</div>}
         </div>
         <div className="band" />
 
+        {/* ③ 정보: 주소 · 영업시간 · 무인 픽업 · 상담 가능 · 휴무 · 주차 (모르는 칸은 '가게에 확인해 주세요') */}
         <div className="pad" style={{ paddingTop: 4 }}>
-          <div className="sec-t"><h3>이런 케이크를 만들어요</h3><span className="more">{gallery[0]?.gen ? '스타일 예시 그림' : '대표 디자인'}</span></div>
-          {s.intro && <p className="small muted" style={{ margin: '-4px 0 10px' }}>{s.intro}</p>}
-          <div className="gal big">
+          <div className="sec-t"><h3>가게 정보</h3></div>
+          <div className="sinfo">
+            {[
+              ['주소', s.k?.road || s.addr],
+              ['영업시간', hrs.time],
+              ['무인 픽업', oh ? oh.self || '없음' : ''],
+              ['상담 가능', oh ? oh.talk : ''],
+              ['휴무', hrs.off.replace(/^([일월화수목금토](?:·[일월화수목금토])*) 휴무$/, '$1요일 휴무')],
+              ['주차', parkingLine(s.parking)],
+            ].map(([k, v]) => <div key={k}><span>{k}</span>{v ? <b>{v}</b> : <b className="ask">{ASK}</b>}</div>)}
+          </div>
+          {s.g?.hours && <details className="small" style={{ marginTop: 10 }}><summary className="muted" style={{ cursor: 'pointer' }}>구글에 등록된 영업시간 보기</summary>{s.g.hours.map((h) => <div key={h} className="xs muted">{h}</div>)}</details>}
+          {s.intro && <p className="small" style={{ margin: '12px 0 0', lineHeight: 1.6, color: 'var(--ink2)' }}>{s.intro}</p>}
+        </div>
+        <div className="band" />
+
+        {/* ④ 대표 케이크: 누르면 그 케이크로 주문서 시작 */}
+        <div className="pad" style={{ paddingTop: 4 }}>
+          <div className="sec-t"><h3>대표 케이크</h3><span className="more">누르면 이 케이크로 주문서를 써요</span></div>
+          {sigs.length ? (
+            <div className="sigrow">
+              {sigs.map((g) => (
+                <button key={g.id} className="sigcard" onClick={() => nav(`/order/${s.id}?sig=${encodeURIComponent(g.id)}${ai ? '&ai=1' : ''}`)}>
+                  <span className="im">{g.src ? <img src={g.src} alt="" loading="lazy" decoding="async" /> : <Icon n="cake" />}</span>
+                  <b>{g.name}</b>
+                  <small>{g.price != null ? `${won(g.price)}${g.kind !== 'plain' ? '~' : ''}` : '가격은 대화로'}{g.kind === 'plain' ? ' · 일반' : ''}</small>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="gal big">
+              {gallery.slice(0, 4).map((g) => (
+                <button key={g.id} className="gi" onClick={() => nav(`/order/${s.id}?pick=${encodeURIComponent(g.id)}`)}>
+                  <div className="im">{g.src ? <img decoding="async" src={g.thumb || g.src} alt={g.caption} loading="lazy" /> : <CakeView o={g.design} />}</div>
+                  <div className="gt"><b>{g.caption}</b><small>{manwon(g.price)}~</small></div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="band" />
+
+        {/* ⑤ 케이크 사진 전체 */}
+        <div className="pad" style={{ paddingTop: 4 }}>
+          <div className="sec-t"><h3>케이크 사진 전체</h3><span className="more">{gallery[0]?.gen ? '스타일 예시 그림' : `${gallery.length}장`}</span></div>
+          <div className="cakegrid">
             {gallery.map((g, i) => (
-              <button key={g.id} className="gi" onClick={() => setGalIdx(i)}>
-                <div className="im">{g.src ? <img decoding="async" src={g.thumb || g.src} alt={g.caption} loading="lazy" /> : <CakeView o={g.design} />}</div>
-                <div className="gt"><b>{g.caption}</b><small>{manwon(g.price)}~</small></div>
+              <button key={g.id} onClick={() => setGalIdx(i)} aria-label={g.caption}>
+                {g.src ? <img decoding="async" src={g.thumb || g.src} alt={g.caption} loading="lazy" /> : <CakeView o={g.design} />}
               </button>
             ))}
           </div>
@@ -143,12 +191,7 @@ export default function StoreDetail({ params, path }) {
             </div>
           )}
           {gallery.some((g) => g.shopPhoto) && <div className="xs muted" style={{ marginTop: 8 }}>사진은 카카오맵 · 블로그에 올라온 이 가게 케이크예요. 사진을 누르면 출처를 볼 수 있어요.</div>}
-          {place.length > 0 && (<>
-            <div className="sec-t"><h3>가게 모습</h3><span className="more">{place.length}장</span></div>
-            <div className="placepics">{place.map((p) => <a key={p.n} href={p.src} target="_blank" rel="noreferrer"><img decoding="async" src={p.thumb} alt={p.k} loading="lazy" /><span>{p.k} · {p.credit}</span></a>)}</div>
-          </>)}
           {s.k && <KakaoCard s={s} />}
-          {s.g?.hours && <details className="small" style={{ marginTop: 10 }}><summary className="muted" style={{ cursor: 'pointer' }}>구글에 등록된 영업시간 보기</summary>{s.g.hours.map((h) => <div key={h} className="xs muted">{h}</div>)}</details>}
         </div>
         <div className="band" />
 
@@ -221,8 +264,7 @@ export default function StoreDetail({ params, path }) {
       {ai && <div className="aibar"><img loading="lazy" decoding="async" src={ai.src} alt="" /><span className="grow"><b>만든 케이크로 주문해요</b><small>주문서 쓰기를 누르면 이 이미지가 주문서에 들어가요</small></span></div>}
       <div className="stickybar">
         <button className={`favbtn ${fav ? 'on' : ''}`} onClick={toggleFav} aria-label="찜"><Icon n="heart" />찜</button>
-        <button className="btn line" style={{ flex: 1 }} onClick={() => nav(`/c/ai/${s.id}`)}>물어보기</button>
-        <button className="btn pri" style={{ flex: 1.6 }} onClick={() => nav(`/order/${s.id}${ai ? '?ai=1' : ''}`)}>주문서 쓰기</button>
+        <button className="btn pri" style={{ flex: 1 }} onClick={() => nav(`/order/${s.id}${ai ? '?ai=1' : ''}`)}>주문서 쓰기</button>
       </div>
       <LocShareSheet open={shareOpen} onClose={() => setShareOpen(false)} store={s} />
       {gPhoto && (

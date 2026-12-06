@@ -145,7 +145,6 @@ export function CompareSheet({ open, onClose, rows }) {
 
 const SNAP = { mini: 0.12, half: 0.44, full: 0.92 };
 let tourShownThisLoad = false; // 새로고침하면 다시 false → 안내가 다시 뜬다
-let aiTourShownThisLoad = false; // 'AI 찾기'를 처음 누를 때 AI 안내 (새로고침하면 다시)
 export default function CustomerHome() {
   const st = useApp();
   const pv = usePlaces();
@@ -181,15 +180,11 @@ export default function CustomerHome() {
   // 앱을 열 때마다(새로고침 포함) 지도에 처음 들어오면 4단계 안내 · 건너뛰기 가능 · 같은 실행 중엔 다시 안 뜸
   useEffect(() => {
     if (tourShownThisLoad && getState().seenTour) return undefined;
-    if (tourShownThisLoad) aiTourShownThisLoad = false; // 마이 › '사용법 다시 보기'면 AI 찾기 안내도 다시
     const t = setTimeout(() => { tourShownThisLoad = true; startTour('main'); }, 900);
     return () => clearTimeout(t);
   }, []);
-  // 'AI 찾기'를 누르면 창을 열고, 이번 실행에서 처음이면 AI 찾기 5단계 안내
-  const openFind = () => {
-    setFindOpen('all');
-    if (!aiTourShownThisLoad) { aiTourShownThisLoad = true; setTimeout(() => startTour('ai'), 450); }
-  };
+  // 'AI 찾기'를 누르면 창만 연다 (12/06: 처음 누를 때 뜨던 AI 안내는 지움)
+  const openFind = () => setFindOpen('all');
   // 튜토리얼이 'AI 찾기' 창을 열고 닫을 때
   useEffect(() => { const f = (e) => setFindOpen(e.detail ? 'all' : false); window.addEventListener('ake-find', f); return () => window.removeEventListener('ake-find', f); }, []);
   const gKey = mapBad === 'google' ? '' : st.settings.googleKey;

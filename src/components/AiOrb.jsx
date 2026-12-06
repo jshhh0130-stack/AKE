@@ -6,7 +6,13 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 
 const FALLBACK = '#C23A55';
-export function AiOrb({ state = 'working', size = 20, label, dark = false, color, className = '', style }) {
+// 구슬 크기는 20·32·64 세 가지만 된다 (다른 숫자를 넣으면 화면 전체가 멈춤) → 가장 가까운 크기로 맞춘다
+const ORB_SIZES = [20, 32, 64];
+const orbSize = (n) => ORB_SIZES.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a), 20);
+const ORB_STATES = ['working', 'searching', 'solving', 'listening', 'connecting', 'weaving', 'composing', 'breathing', 'shaping'];
+export function AiOrb({ state: rawState = 'working', size: rawSize = 20, label, dark = false, color, className = '', style }) {
+  const size = orbSize(Number(rawSize) || 20);
+  const state = ORB_STATES.includes(rawState) ? rawState : 'working';
   const ref = useRef(null);
   const [pri, setPri] = useState(null);
   // 화면이 바뀐 뒤(.phone 의 th-c / th-o 가 정해진 뒤) 대표색을 읽는다

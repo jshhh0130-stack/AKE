@@ -17,11 +17,15 @@ import { range, fmtDate, uid } from '../lib/util.js';
 import { decoList, flavorName } from '../lib/ordertext.js';
 import { BENCH, BENCH_NOTE, SIZES, SHAPES, sizeOf, designOf, creamOf, optName } from '../data/catalog.js';
 
+// 키 칸: 붙여 넣을 때 섞여 들어오는 공백·줄바꿈을 모두 지우고, 폰 자동 대문자·자동 고침을 끈다
+const keyClean = (v) => String(v || '').replace(/\s+/g, '');
+const KEY_INPUT = { autoComplete: 'off', autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false };
+const KEY_NOTE = '키는 기기·브라우저마다 따로 저장돼요. 홈 화면에 추가한 앱과 사파리·크롬은 서로 다른 저장소예요.';
 export function Settings() {
   const st = useApp();
-  const [gk, setGk] = useState(st.settings.googleKey);
-  const [key, setKey] = useState(st.settings.claudeKey);
-  const [kk, setKk] = useState(st.settings.kakaoKey);
+  const [gk, setGk] = useState(keyClean(st.settings.googleKey));
+  const [key, setKey] = useState(keyClean(st.settings.claudeKey));
+  const [kk, setKk] = useState(keyClean(st.settings.kakaoKey));
   const [busy, setBusy] = useState('');
   const save = (patch) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   return (
@@ -31,8 +35,8 @@ export function Settings() {
         <div className="card pad">
           <div className="row"><Icon n="map" /><b className="grow">구글 지도 연결</b>{st.settings.googleKey ? <span className="tag ok">사용 중</span> : <span className="tag mute">기본 지도</span>}</div>
           <div className="small muted" style={{ margin: '6px 0 10px' }}>Google Maps API 키를 넣으면 <b>구글 지도</b>로 바뀌고, 가게의 <b>실제 사진·별점·영업시간·정확한 위치</b>를 구글에서 받아 와요. 전국 케이크 가게 검색도 구글로 해요.</div>
-          <input className="inp" value={gk} onChange={(e) => setGk(e.target.value.trim())} placeholder="Google Maps API 키 (AIza…)" autoComplete="off" />
-          <div className="xs muted" style={{ marginTop: 6 }}>키는 이 기기에만 저장돼요.</div>
+          <input className="inp" value={gk} onChange={(e) => setGk(keyClean(e.target.value))} placeholder="Google Maps API 키 (AIza…)" {...KEY_INPUT} />
+          <div className="xs muted" style={{ marginTop: 6 }}>{KEY_NOTE}</div>
           <div className="btns" style={{ marginTop: 8 }}>
             <button className="btn line sm" onClick={() => { setGk(''); save({ googleKey: '' }); toast('기본 지도로 바꿨어요'); }}>지우기</button>
             <button className="btn dark sm" disabled={!gk || busy === 'g'} onClick={async () => {
@@ -54,7 +58,7 @@ export function Settings() {
         <div className="card pad" style={{ marginTop: 12 }}>
           <div className="row"><Icon n="sparkle" /><b className="grow">Claude AI 연결 (선택)</b>{st.settings.claudeKey ? <span className="tag ok">연결됨</span> : <span className="tag mute">꺼짐</span>}</div>
           <div className="small muted" style={{ margin: '6px 0 10px' }}>키를 넣으면 진짜 AI가 동작해요: 말로 찾기 해석, 케이크 사진 분석(문구·장식까지), 한 줄 주문 채우기, 가격표 사진 읽기, 소개글 쓰기. 키가 없으면 기기 안의 기본 분석으로 동작해요.</div>
-          <input className="inp" type="password" value={key} onChange={(e) => setKey(e.target.value.trim())} placeholder="sk-ant-… (Anthropic 콘솔에서 발급)" autoComplete="off" />
+          <input className="inp" type="password" value={key} onChange={(e) => setKey(keyClean(e.target.value))} placeholder="sk-ant-… (Anthropic 콘솔에서 발급)" {...KEY_INPUT} />
           <div className="btns" style={{ marginTop: 8 }}>
             <button className="btn line sm" onClick={() => { setKey(''); save({ claudeKey: '' }); toast('AI 키를 지웠어요'); }}>지우기</button>
             <button className="btn dark sm" disabled={!key || busy === 'ai'} onClick={async () => {
@@ -63,14 +67,14 @@ export function Settings() {
               setBusy('');
             }}>{busy === 'ai' ? <><AiOrb state="connecting" size={20} dark color="#ffffff" />확인 중</> : '저장하고 연결 확인'}</button>
           </div>
-          <div className="xs muted" style={{ marginTop: 8 }}>키는 이 기기 안에만 저장돼요. 사용료는 키 주인 계정에 청구돼요. 모델: Claude Opus 5.5</div>
+          <div className="xs muted" style={{ marginTop: 8 }}>{KEY_NOTE} 사용료는 키 주인 계정에 청구돼요. 모델: Claude Opus 5.5</div>
         </div>
         <ImageAICard save={save} />
         <div className="card pad" style={{ marginTop: 12 }}>
           <div className="row"><Icon n="map" /><b className="grow">카카오 지도</b>{st.settings.kakaoKey ? <span className="tag ok">내 키 사용 중</span> : KAKAO_BUILTIN ? <span className="tag ok">기본 키 사용 중</span> : <span className="tag mute">꺼짐</span>}</div>
           <div className="small muted" style={{ margin: '6px 0 10px' }}>고객 지도는 카카오 지도를 먼저 써요. 수원 케이크 가게 정보도 카카오맵에서 받아 와요. 다른 카카오 <b>JavaScript 키</b>를 쓰려면 여기에 넣어 주세요.</div>
-          <input className="inp" value={kk} onChange={(e) => setKk(e.target.value.trim())} placeholder="카카오 JavaScript 키" autoComplete="off" />
-          <div className="xs muted" style={{ marginTop: 6 }}>키는 이 기기에만 저장돼요.</div>
+          <input className="inp" value={kk} onChange={(e) => setKk(keyClean(e.target.value))} placeholder="카카오 JavaScript 키" {...KEY_INPUT} />
+          <div className="xs muted" style={{ marginTop: 6 }}>{KEY_NOTE}</div>
           <div className="btns" style={{ marginTop: 8 }}>
             <button className="btn line sm" onClick={() => { setKk(''); save({ kakaoKey: '' }); toast('카카오 키를 지웠어요'); }}>지우기</button>
             <button className="btn dark sm" disabled={!kk || busy === 'kk'} onClick={async () => { setBusy('kk'); try { await loadKakao(kk); save({ kakaoKey: kk }); toast('카카오 지도 연결 성공!'); } catch { toast('연결 실패: 키와 등록한 도메인을 확인해 주세요', 4000); } setBusy(''); }}>{busy === 'kk' ? '확인 중…' : '저장하고 확인'}</button>
@@ -87,8 +91,8 @@ export function Settings() {
 // AI 실사 사진(이미지 AI) 연결: 없어도 무료로 동작하고, 키·토큰을 넣으면 더 빠르고 정확해져요
 function ImageAICard({ save }) {
   const st = useApp();
-  const [gk, setGk] = useState(st.settings.geminiKey || '');
-  const [ht, setHt] = useState(st.settings.hfToken || '');
+  const [gk, setGk] = useState(keyClean(st.settings.geminiKey));
+  const [ht, setHt] = useState(keyClean(st.settings.hfToken));
   const [busy, setBusy] = useState('');
   const testGemini = async () => {
     setBusy('gm');
@@ -114,14 +118,14 @@ function ImageAICard({ save }) {
       <div className="row"><Icon n="image" /><b className="grow">AI 실사 사진 (선택)</b>{st.settings.geminiKey ? <span className="tag ok">제미나이</span> : st.settings.hfToken ? <span className="tag ok">허깅페이스</span> : <span className="tag mute">무료로 사용 중</span>}</div>
       <div className="small muted" style={{ margin: '6px 0 10px' }}>넣은 사진을 실사 케이크 사진으로 바꾸는 AI예요. <b>키가 없어도 무료 AI(FLUX)로 동작</b>해요. 무료는 인터넷 주소마다 하루 몇 번이라, 다 쓰면 무료 대기열(10~20분)로 만들어요.</div>
       <div className="lbl" style={{ marginTop: 4 }}>구글 제미나이 키 <span className="xs muted">가장 정확 · 유료(1장 약 50~100원)</span></div>
-      <input className="inp" type="password" value={gk} onChange={(e) => setGk(e.target.value.trim())} placeholder="AIza… (Google AI Studio에서 발급)" autoComplete="off" />
+      <input className="inp" type="password" value={gk} onChange={(e) => setGk(keyClean(e.target.value))} placeholder="AIza… (Google AI Studio에서 발급)" {...KEY_INPUT} />
+      <div className="xs muted" style={{ marginTop: 6 }}>{KEY_NOTE}</div>
       <div className="btns" style={{ marginTop: 8 }}>
         <button className="btn line sm" onClick={() => { setGk(''); save({ geminiKey: '' }); toast('제미나이 키를 지웠어요'); }}>지우기</button>
         <button className="btn dark sm" disabled={!gk || busy === 'gm'} onClick={testGemini}>{busy === 'gm' ? <><AiOrb state="connecting" size={20} dark color="#ffffff" />확인 중</> : '저장하고 확인'}</button>
       </div>
-      <div className="xs muted" style={{ marginTop: 6 }}>키·토큰은 이 기기에만 저장돼요.</div>
       <div className="lbl" style={{ marginTop: 16 }}>허깅페이스 토큰 <span className="xs muted">무료 계정 · 하루 사용량이 늘어요</span></div>
-      <input className="inp" type="password" value={ht} onChange={(e) => setHt(e.target.value.trim())} placeholder="hf_… (huggingface.co › Settings › Access Tokens)" autoComplete="off" />
+      <input className="inp" type="password" value={ht} onChange={(e) => setHt(keyClean(e.target.value))} placeholder="hf_… (huggingface.co › Settings › Access Tokens)" {...KEY_INPUT} />
       <div className="btns" style={{ marginTop: 8 }}>
         <button className="btn line sm" onClick={() => { setHt(''); save({ hfToken: '' }); toast('토큰을 지웠어요'); }}>지우기</button>
         <button className="btn dark sm" disabled={!ht || busy === 'hf'} onClick={testHF}>{busy === 'hf' ? <><AiOrb state="connecting" size={20} dark color="#ffffff" />확인 중</> : '저장하고 확인'}</button>

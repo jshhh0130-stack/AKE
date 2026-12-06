@@ -160,6 +160,17 @@ export default function App() {
   }, []);
   const skipSplash = () => { setSplash(false); setTimeout(() => setGone(true), 500); };
   useEffect(() => { startLive(); startReminders(); resumeAIJobs(); startQuoteTicker(); }, []); // 실시간 주문 연결 + 무료 대기열에서 만들던 AI 사진 이어서 기다리기
+  // 12/06 가게 정리(state.js cleanStores)를 한 기기라면 첫 화면이 뜬 뒤 한 번 알려 준다
+  useEffect(() => {
+    const n = getState().cleanedNote;
+    if (!n) return;
+    const t = setTimeout(() => {
+      setState({ cleanedNote: null });
+      const what = n.shops && n.orders ? `테스트 가게 ${n.shops}곳과 주문·대화 ${n.orders}건을` : n.shops ? `테스트 가게 ${n.shops}곳을` : `테스트 주문·대화 ${n.orders}건을`;
+      toast(`예전 ${what} 정리했어요. 가게는 팀 목록 100곳만 보여요`, 4200);
+    }, SPLASH_MS + 600);
+    return () => clearTimeout(t);
+  }, []);
   const appUrl = location.href.split('#')[0];
   return (
     <div className="desk">

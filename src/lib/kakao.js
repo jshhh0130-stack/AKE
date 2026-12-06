@@ -41,7 +41,8 @@ function toInfo(p) {
     kid: p.id, name: p.place_name, lat: +p.y, lng: +p.x,
     addr: p.address_name || '', road: p.road_address_name || '',
     gu: parts.find((w) => /구$/.test(w)) || '', dong: parts.find((w) => /(동|가|읍|면)$/.test(w) && !/구$/.test(w)) || '',
-    phone: (p.phone || '').replace(/[^\d]/g, '').length >= 8 ? p.phone : '', cat: (p.category_name || '').split(' > ').slice(1).join(' · '),
+    // 0507-0000-… 은 목록을 만들 때 넣은 예시 번호라 숨긴다
+    phone: (p.phone || '').replace(/[^\d]/g, '').length >= 8 && !/^0507-?0000-?/.test(p.phone) ? p.phone : '', cat: (p.category_name || '').split(' > ').slice(1).join(' · '),
     url: p.place_url || `https://place.map.kakao.com/${p.id}`,
   };
 }

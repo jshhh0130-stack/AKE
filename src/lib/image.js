@@ -2,12 +2,35 @@
 import { CREAMS } from '../data/catalog.js';
 import { hexToRgb, rgbToHex } from './util.js';
 
+// 12/06: 아이폰 HEIC · 아주 큰 사진처럼 못 여는 사진은 이 문구로 알려 준다
+export const BAD_PHOTO = '이 사진은 열지 못했어요. 스크린샷이나 다른 사진으로 해 주세요';
+const MAX_CANVAS = 4096; // 휴대폰 캔버스 한도 안에서 그린다
+const MAX_FILE = 40 * 1024 * 1024;
+// <img>로 못 연 사진을 createImageBitmap 으로 한 번 더 열고, 2048px 안으로 줄인 보통 사진(<img>)으로 돌려준다
+async function viaBitmap(file) {
+  if (typeof createImageBitmap !== 'function') throw new Error(BAD_PHOTO);
+  const bm = await createImageBitmap(file);
+  try {
+    const s = Math.min(1, 2048 / Math.max(bm.width, bm.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bm.width * s)); c.height = Math.max(1, Math.round(bm.height * s));
+    c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.92);
+    c.width = 0; c.height = 0;
+    if (url.length < 200) throw new Error(BAD_PHOTO);
+    return await loadDataURL(url);
+  } finally { bm.close?.(); }
+}
 export function loadImage(file) {
   return new Promise((resolve, reject) => {
+    if (!file || file.size > MAX_FILE) { reject(new Error(BAD_PHOTO)); return; }
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => { resolve(img); setTimeout(() => URL.revokeObjectURL(url), 2000); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('사진을 열 수 없어요')); };
+    img.onload = () => {
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (img.naturalWidth) resolve(img); else viaBitmap(file).then(resolve, () => reject(new Error(BAD_PHOTO)));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); viaBitmap(file).then(resolve, () => reject(new Error(BAD_PHOTO))); };
     img.src = url;
   });
 }
@@ -16,15 +39,21 @@ export function loadDataURL(src) {
 }
 export function toDataURL(img, max = 480, q = 0.82, square = false) {
   const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  if (!w0 || !h0) throw new Error(BAD_PHOTO);
   let sx = 0, sy = 0, sw = w0, sh = h0;
   if (square) { const m = Math.min(w0, h0); sx = (w0 - m) / 2; sy = (h0 - m) / 2; sw = sh = m; }
-  const s = Math.min(1, max / Math.max(sw, sh));
+  const s = Math.min(1, Math.min(max, MAX_CANVAS) / Math.max(sw, sh));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s));
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', q);
+  let out = '';
+  try {
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    out = c.toDataURL('image/jpeg', q);
+  } finally { c.width = 0; c.height = 0; } // 아이폰 캔버스 메모리를 바로 돌려준다
+  if (!out || out.length < 200) throw new Error(BAD_PHOTO); // 메모리가 모자라면 'data:,' 가 나온다
+  return out;
 }
 
 const toLab = ([r, g, b]) => {

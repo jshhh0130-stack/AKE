@@ -6,6 +6,66 @@ import { getState, setState } from './state.js';
 import { notify } from './notify.js';
 import { uid } from './util.js';
 import { refsFor } from '../data/styleRefs.js';
+import { textPosEn } from './shopMenu.js';
+
+// ── 12/06 휴대폰 AI 사진 고치기 (지시문 4-4) ──
+// 실패하면 '왜' 실패했는지 그대로 보여 준다: HTTP 상태 · 구글이 보낸 오류 문장 · 단계(사진 읽기/보내기/응답 받기/사진 풀기) · 걸린 시간
+export const AI_STEP = { key: '키 확인', read: '사진 읽기', send: '보내기', recv: '응답 받기', decode: '사진 풀기' };
+export class AiError extends Error {
+  constructor(message, info = {}) { super(message); this.name = 'AiError'; this.info = info; }
+}
+export const BAD_PHOTO = '이 사진은 열지 못했어요. 스크린샷이나 다른 사진으로 해 주세요';
+// 키: 앞뒤 공백·줄바꿈 · 중간 공백까지 지운다 (폰에서 붙여 넣으면 자주 섞여 들어온다)
+export const cleanKey = (k) => String(k || '').replace(/\s+/g, '');
+// 휴대폰 판별은 화면 폭으로 충분하다
+export const isPhone = () => typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.screen?.width || 9999) <= 600;
+const TIMEOUT_MS = 120000;
+const isNetErr = (e) => /load failed|failed to fetch|networkerror|network request failed|fetch failed|network connection was lost/i.test(e?.message || '');
+const errLine = (e) => `${e?.name || 'Error'}: ${e?.message || ''}`.slice(0, 200);
+// 오류 내용 복사용 글
+export function aiErrorText(e) {
+  const i = e?.info || {};
+  return [
+    '[에이크 AI 사진 오류]',
+    `내용: ${e?.message || ''}`,
+    `단계: ${i.step || '-'}`,
+    `HTTP 상태: ${i.status ?? '-'}`,
+    `구글 오류 문장: ${i.google || '-'}`,
+    `걸린 시간: ${i.ms != null ? `${(i.ms / 1000).toFixed(1)}초` : '-'}`,
+    i.model && `모델: ${i.model}`,
+    i.tries && `시도: ${i.tries}`,
+    i.raw && `브라우저 오류: ${i.raw}`,
+    `화면: ${typeof window !== 'undefined' ? `${window.innerWidth}×${window.innerHeight}` : '-'} · ${isPhone() ? '휴대폰' : '컴퓨터'}`,
+    `브라우저: ${typeof navigator !== 'undefined' ? navigator.userAgent : '-'}`,
+    `시각: ${new Date().toLocaleString('ko-KR')}`,
+  ].filter(Boolean).join('\n');
+}
+// 요청 하나: 120초가 넘으면 끊는다 · 보내기/응답 받기 단계를 나눠서 오류를 남긴다
+async function postJSON(url, key, body, { model, t0, headers = {} }) {
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), TIMEOUT_MS) : null;
+  const done = () => timer && clearTimeout(timer);
+  let r;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), ...(ctl ? { signal: ctl.signal } : {}) });
+  } catch (e) {
+    done();
+    const timeout = e?.name === 'AbortError';
+    throw new AiError(timeout ? '120초가 지나도 답이 없어서 멈췄어요' : '요청을 보내지 못했어요 (인터넷 연결이 끊겼거나 막혔어요)', { step: AI_STEP.send, status: null, google: '', raw: errLine(e), model, ms: Date.now() - t0, retry: true, timeout });
+  }
+  let txt = '';
+  try { txt = await r.text(); } catch (e) {
+    done();
+    const timeout = e?.name === 'AbortError';
+    throw new AiError(timeout ? '120초가 지나도 사진을 다 받지 못했어요' : '답을 받다가 끊겼어요', { step: AI_STEP.recv, status: r.status, google: '', raw: errLine(e), model, ms: Date.now() - t0, retry: true, timeout });
+  }
+  done();
+  let j = {};
+  try { j = txt ? JSON.parse(txt) : {}; } catch (e) {
+    throw new AiError(`구글 서버가 알 수 없는 답을 보냈어요 (${r.status})`, { step: AI_STEP.recv, status: r.status, google: txt.slice(0, 300), raw: errLine(e), model, ms: Date.now() - t0, retry: r.status >= 500 });
+  }
+  return { r, j };
+}
 
 // ── 영어 문장 만들기 (FLUX는 영어를 잘 알아들어요) ──
 const CREAM_EN = { white: 'white', pink: 'baby pink', peach: 'peach', butter: 'pastel butter yellow', mint: 'pastel mint green', sky: 'pastel sky blue', lavender: 'pastel lavender', cocoa: 'light cocoa brown', hotpink: 'hot pink', navy: 'navy blue' };
@@ -36,18 +96,38 @@ export function buildPrompt(mode, o, extra) {
 const NEG = 'cartoon, illustration, drawing, painting, 3d render, text, letters, watermark, blurry, deformed';
 
 // ── 사진 다루기 ──
-const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('사진을 열지 못했어요')); i.src = src; });
+const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async'; i.onload = () => (i.naturalWidth ? res(i) : rej(new Error('사진을 열지 못했어요'))); i.onerror = () => rej(new Error('사진을 열지 못했어요')); i.src = src; });
+// <img>로 못 여는 사진(일부 휴대폰 · 아주 큰 결과 사진)은 createImageBitmap 으로 한 번 더
+async function loadBitmap(src) {
+  if (typeof createImageBitmap !== 'function') throw new Error('사진을 열지 못했어요');
+  const b = await (await fetch(src)).blob();
+  return createImageBitmap(b);
+}
+const MAX_CANVAS = 4096; // 휴대폰 캔버스 한도 안에서
 // 가운데를 잘라 w×h로 맞추기 (w·h 없으면 긴 쪽 max로 줄이기)
+// 휴대폰(특히 아이폰 사파리)은 캔버스 메모리 한도가 있어서, 다 쓴 캔버스는 바로 0×0으로 돌려준다
 export async function fitImage(src, { max = 720, w, h, type = 'image/jpeg', q = 0.86 } = {}) {
-  const img = await loadImg(src);
-  const W0 = img.naturalWidth, H0 = img.naturalHeight;
+  let img;
+  try { img = await loadImg(src); } catch (e) { img = await loadBitmap(src).catch(() => { throw e; }); }
+  const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
+  if (!W0 || !H0) throw new Error('사진을 열지 못했어요');
   let sx = 0, sy = 0, sw = W0, sh = H0, ow, oh;
-  if (w && h) { const r = w / h; if (W0 / H0 > r) { sw = H0 * r; sx = (W0 - sw) / 2; } else { sh = W0 / r; sy = (H0 - sh) / 2; } ow = w; oh = h; }
-  else { const s = Math.min(1, max / Math.max(W0, H0)); ow = Math.round(W0 * s); oh = Math.round(H0 * s); }
+  if (w && h) { const r = w / h; if (W0 / H0 > r) { sw = H0 * r; sx = (W0 - sw) / 2; } else { sh = W0 / r; sy = (H0 - sh) / 2; } ow = Math.min(w, MAX_CANVAS); oh = Math.min(h, MAX_CANVAS); }
+  else { const s = Math.min(1, Math.min(max, MAX_CANVAS) / Math.max(W0, H0)); ow = Math.max(1, Math.round(W0 * s)); oh = Math.max(1, Math.round(H0 * s)); }
   const c = document.createElement('canvas'); c.width = ow; c.height = oh;
-  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, ow, oh);
-  x.drawImage(img, sx, sy, sw, sh, 0, 0, ow, oh);
-  return c.toDataURL(type, q);
+  let out = '';
+  try {
+    const x = c.getContext('2d');
+    if (!x) throw new Error('사진을 그릴 수 없어요');
+    x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, ow, oh);
+    x.drawImage(img, sx, sy, sw, sh, 0, 0, ow, oh);
+    out = c.toDataURL(type, q);
+  } finally {
+    c.width = 0; c.height = 0;
+    if (typeof img.close === 'function') img.close();
+  }
+  if (!out || out.length < 200) throw new Error('사진을 만들 메모리가 모자라요'); // 메모리가 모자라면 'data:,' 가 나온다
+  return out;
 }
 async function urlToDataURL(url, max = 720) {
   const r = await fetch(url);
@@ -70,43 +150,66 @@ function findImage(o) { // 응답 어디에 있든 base64 사진 찾기 (보낸 
   walk(o);
   return out;
 }
-const gErr = (j, status) => { const m = j?.error?.message || ''; if (status === 400 && /API key/i.test(m)) return '제미나이 키가 맞지 않아요'; if (status === 403) return '제미나이 키 권한(결제·API 사용 설정)을 확인해 주세요'; if (status === 429) return '제미나이 사용량이 다 됐어요'; return m ? `제미나이: ${m.slice(0, 80)}` : '제미나이가 사진을 만들지 못했어요'; };
-// models 를 주면(글씨가 중요한 'AI로 케이크 만들기') 그 모델들만 순서대로 — 글씨를 잘 쓰는 Pro·나노바나나 2
+const gErr = (j, status) => { const m = j?.error?.message || ''; if (status === 400 && /API key/i.test(m)) return '제미나이 키가 맞지 않아요'; if (status === 403) return '제미나이 키 권한(결제·API 사용 설정)을 확인해 주세요'; if (status === 429) return '제미나이 사용량이 다 됐어요'; if (status >= 500) return `구글 서버가 잠시 답하지 못했어요 (${status})`; return m ? `제미나이: ${m.slice(0, 80)}` : '제미나이가 사진을 만들지 못했어요'; };
+const stopNow = (status, j) => [401, 403, 429].includes(status) || (status === 400 && /API key/i.test(j?.error?.message || ''));
+// 사진이 없는 답: 구글이 보낸 오류 문장(없으면 멈춘 이유)을 남긴다
+const noImageErr = (j, r, model, t0, tries) => {
+  const why = j?.error?.message || [j?.promptFeedback?.blockReason && `blockReason: ${j.promptFeedback.blockReason}`, j?.candidates?.[0]?.finishReason && `finishReason: ${j.candidates[0].finishReason}`].filter(Boolean).join(' · ') || (r.ok ? '사진이 들어 있지 않은 답이 왔어요' : '');
+  return new AiError(gErr(j, r.status), { step: AI_STEP.recv, status: r.status, google: why.slice(0, 300), model, ms: Date.now() - t0, tries, retry: r.status >= 500 });
+};
+const GC = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+// models 를 주면(글씨가 중요한 'AI로 케이크 만들기') 그 모델들만 순서대로 — 글씨를 잘 쓰는 gemini-3-pro-image 먼저, 안 되면 gemini-3.1-flash-image 로 한 번 더
 // image: 사진 한 장(dataURL) 또는 여러 장 배열 (손님 사진 + 스타일 참고 사진)
-async function gemini(key, text, image, aspect = '4:5', models = null) {
+async function gemini(key, text, image, aspect = '4:5', models = null, { onStatus, t0 = Date.now() } = {}) {
+  key = cleanKey(key);
   const imgs = (Array.isArray(image) ? image : [image]).filter(Boolean);
   if (Array.isArray(image)) image = imgs[0] || null;
   const mime = image ? image.slice(5, image.indexOf(';')) : null;
   const b64 = image ? image.split(',')[1] : null;
-  let last = '';
+  let last = null;
+  const tries = [];
   if (models) {
     const imgParts = imgs.map((d) => ({ inline_data: { mime_type: d.slice(5, d.indexOf(';')), data: d.split(',')[1] } }));
-    for (const model of models) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }, ...imgParts] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: aspect } } }) });
-      const j = await r.json().catch(() => ({}));
-      const img = findImage(j); if (img) return img;
-      last = gErr(j, r.status);
-      if ([401, 403, 429].includes(r.status) || (r.status === 400 && /API key/i.test(j?.error?.message || ''))) break;
+    for (const [n, model] of models.entries()) {
+      if (n > 0) onStatus?.(last?.info?.timeout ? '시간이 오래 걸려서 다른 방법으로 한 번 더 그려요…' : '한 번 더 그려 보는 중…');
+      try {
+        const { r, j } = await postJSON(GC(model), key, { contents: [{ role: 'user', parts: [{ text }, ...imgParts] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: aspect } } }, { model, t0 });
+        const img = findImage(j); if (img) return { img, model };
+        tries.push(`${model} ${r.status}`);
+        last = noImageErr(j, r, model, t0, tries.join(' → '));
+        if (stopNow(r.status, j)) break;
+      } catch (e) {
+        tries.push(`${model} ${e.info?.timeout ? '시간 초과' : e.info?.status || '연결 오류'}`);
+        last = e instanceof AiError ? e : new AiError('요청을 보내지 못했어요', { step: AI_STEP.send, raw: errLine(e), model, ms: Date.now() - t0, retry: isNetErr(e) });
+        last.info.tries = tries.join(' → ');
+      }
     }
-    throw new Error(last || '제미나이가 사진을 만들지 못했어요');
+    throw last || new AiError('제미나이가 사진을 만들지 못했어요', { step: AI_STEP.recv, ms: Date.now() - t0 });
   }
   // 새 방식 (Interactions API, 2026)
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' }, body: JSON.stringify({ model: 'gemini-nano-banana-2.1', input: [{ type: 'text', text }, ...(image ? [{ type: 'image', mime_type: mime, data: b64 }] : [])], response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: aspect } }) });
-    const j = await r.json().catch(() => ({}));
-    const img = findImage(j); if (img) return img;
-    last = gErr(j, r.status);
-    if ([401, 403, 429].includes(r.status) || (r.status === 400 && /API key/i.test(j?.error?.message || ''))) throw new Error(last);
-  } catch (e) { if (/키|권한|사용량/.test(e.message)) throw e; }
+    const model = 'gemini-nano-banana-2.1';
+    const { r, j } = await postJSON('https://generativelanguage.googleapis.com/v1beta/interactions', key, { model, input: [{ type: 'text', text }, ...(image ? [{ type: 'image', mime_type: mime, data: b64 }] : [])], response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: aspect } }, { model, t0, headers: { 'Api-Revision': '2026-05-20' } });
+    const img = findImage(j); if (img) return { img, model };
+    tries.push(`${model} ${r.status}`);
+    last = noImageErr(j, r, model, t0, tries.join(' → '));
+    if (stopNow(r.status, j)) throw last;
+  } catch (e) { if (e instanceof AiError && stopNow(e.info.status, {})) throw e; if (e instanceof AiError && /키|권한|사용량/.test(e.message)) throw e; last = e instanceof AiError ? e : last; }
   // 예전 방식 (generateContent)
   for (const model of ['gemini-3.1-flash-image', 'gemini-2.5-flash-image']) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text }, ...(image ? [{ inline_data: { mime_type: mime, data: b64 } }] : [])] }], generationConfig: { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { aspectRatio: aspect } } }) });
-    const j = await r.json().catch(() => ({}));
-    const img = findImage(j); if (img) return img;
-    last = gErr(j, r.status);
-    if ([401, 403, 429].includes(r.status)) break;
+    try {
+      const { r, j } = await postJSON(GC(model), key, { contents: [{ parts: [{ text }, ...(image ? [{ inline_data: { mime_type: mime, data: b64 } }] : [])] }], generationConfig: { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { aspectRatio: aspect } } }, { model, t0 });
+      const img = findImage(j); if (img) return { img, model };
+      tries.push(`${model} ${r.status}`);
+      last = noImageErr(j, r, model, t0, tries.join(' → '));
+      if (stopNow(r.status, j)) break;
+    } catch (e) {
+      tries.push(`${model} ${e.info?.timeout ? '시간 초과' : e.info?.status || '연결 오류'}`);
+      last = e instanceof AiError ? e : new AiError('요청을 보내지 못했어요', { step: AI_STEP.send, raw: errLine(e), model, ms: Date.now() - t0 });
+      last.info.tries = tries.join(' → ');
+    }
   }
-  throw new Error(last || '제미나이가 사진을 만들지 못했어요');
+  throw last || new AiError('제미나이가 사진을 만들지 못했어요', { step: AI_STEP.recv, ms: Date.now() - t0 });
 }
 
 // ── ② 허깅페이스 FLUX (공개 모델 · 무료 사용량은 인터넷 주소마다 하루 몇 번) ──
@@ -212,16 +315,22 @@ const dropJob = (id) => setState((s) => ({ ...s, aiJobs: (s.aiJobs || []).filter
  * @returns {Promise<{pic?:object, job?:object, engine:string, note?:string}>} 바로 만들면 pic, 대기열로 가면 job
  */
 export async function makeRealistic({ mode = 'real', image = null, opts = {}, extra = '', onStatus }) {
-  const { geminiKey, hfToken } = getState().settings || {};
+  const { hfToken } = getState().settings || {};
+  const geminiKey = cleanKey(getState().settings?.geminiKey);
   const prompt = buildPrompt(image ? mode : 'opts', opts, extra);
   const meta = { mode: image ? mode : 'opts', opts: optsOf(opts) };
   const notes = [];
-  const input = image ? await fitImage(image, { max: 1024, q: 0.9 }) : null;
+  let input = null;
+  if (image) {
+    try { input = await fitImage(image, isPhone() ? { max: 768, q: 0.85 } : { max: 1024, q: 0.9 }); }
+    catch (e) { throw new AiError(BAD_PHOTO, { step: AI_STEP.read, raw: errLine(e), ms: 0 }); }
+  }
   if (geminiKey) {
     onStatus?.({ stage: 'gemini', msg: '제미나이가 그리는 중… (10~30초)' });
     try {
       const ko = { real: '이 사진을 실제 한국 커스텀 버터크림 케이크 사진처럼 실사로 바꿔 주세요. 모양·색·짜기 장식은 그대로, 케이크 윗면의 글자는 지우고 매끈하게.', onCake: '이 그림을 크림으로 짠 그림처럼 올린 한국 커스텀 케이크 실사 사진을 만들어 주세요. 글자는 넣지 마세요.', opts: '아래 옵션의 한국 커스텀 케이크 실사 사진을 만들어 주세요. 윗면은 글자 없이 매끈하게.' }[meta.mode];
-      const src = await fitImage(await gemini(geminiKey, `${ko}${extra ? ` 추가 요청: ${extra}.` : ''}\n${prompt}`, input), { max: 720 });
+      const g = await gemini(geminiKey, `${ko}${extra ? ` 추가 요청: ${extra}.` : ''}\n${prompt}`, input, '4:5', null, { onStatus: (m) => onStatus?.({ stage: 'gemini', msg: m }) });
+      const src = await fitImage(g.img, { max: 720 });
       return { pic: savePic({ id: 'my-' + uid(), src, at: Date.now(), ...meta, engine: 'gemini' }), engine: 'gemini' };
     } catch (e) { notes.push(e.message); onStatus?.({ stage: 'hf', msg: `${e.message} · 무료 AI로 바꿔서 해 볼게요` }); }
   }
@@ -245,7 +354,9 @@ export async function makeRealistic({ mode = 'real', image = null, opts = {}, ex
 // ── AI로 케이크 만들기 (카테고리 10개 · 케이크잇처럼 '사진 + 문구 + 요청 + 꾸미기 옵션' → 한 번에 한 장) ──
 // 글씨까지 들어간 사진을 한 번에 만든다 (구글 제미나이 키로만 · 글씨를 제일 잘 쓰는 나노바나나 Pro 먼저).
 // 글씨를 놓치지 않게: 첫 문장에 글귀를 넣고, 글귀를 '케이크 디자인의 일부'로 설명하고, 짧고 분명하게, 마지막에 한 번 더.
-export const MAKE_DEFAULT = { shape: 'round', size: 'h1', cream: 'white', textColor: 'choco', font: 'jua', layout: 'below', toppings: [], candle: false, quality: 'pro', photo: 'top', occasion: '', plateText: '', plateLayout: 'arc', plateHearts: true };
+// 12/06: 품질 고르기는 지웠다 — 늘 글씨를 잘 쓰는 모델(gemini-3-pro-image) 먼저. 예전에 저장된 quality 값은 읽어도 쓰지 않는다.
+// 문구 위치는 주문서와 같은 칩(textPos · [+ 자세히] textSpot/textSize/textShape). layout 은 예전 만든 사진을 다시 그릴 때만 쓴다.
+export const MAKE_DEFAULT = { shape: 'round', size: 'h1', cream: 'white', textColor: 'choco', font: 'jua', layout: 'below', toppings: [], candle: false, photo: 'top', occasion: '', plateText: '', plateLayout: 'arc', plateHearts: true };
 export const LAYOUTS = [['below', '그림 아래'], ['above', '그림 위'], ['bubble', '말풍선 안'], ['arcbottom', '아래 테두리 따라'], ['arc', '테두리 따라 둥글게'], ['center', '가운데 크게']];
 // 어떤 날이에요? (케이크잇 도안 분류처럼) — 날에 맞는 작은 장식을 더한다
 export const OCCASIONS = [['', '그냥'], ['birthday', '생일'], ['couple', '커플·기념일'], ['thanks', '감사·스승의날'], ['parents', '어버이날'], ['congrats', '축하·합격'], ['xmas', '크리스마스']];
@@ -301,12 +412,17 @@ export function cakePrompt(cat, { text = '', request = '', hasImage = false, opt
   const t = text.trim(), rq = request.trim();
   const ink = INK_EN[o.textColor] || INK_EN.choco;
   const layout = cat.id === 'letter' && o.layout === 'below' ? 'center' : o.layout;
-  const lines = t && !['arc', 'arcbottom'].includes(layout) ? splitLines(t) : t ? [t] : []; // 테두리 따라 쓰는 글씨는 한 줄
+  // 12/06: 주문서와 같은 문구 위치 칩 — 자리를 안 골랐으면 문구 케이크는 가운데, 그림 케이크는 그림 아래
+  const posOn = !!o.textPos;
+  const tpos = o.textPos || 'top';
+  const spot = o.textSpot || (tpos === 'top' ? (cat.id === 'letter' ? 'center' : 'bottom') : undefined);
+  const oneLine = posOn ? (o.textShape === 'arc' || tpos !== 'top') : ['arc', 'arcbottom'].includes(layout);
+  const lines = t && !oneLine ? splitLines(t) : t ? [t] : []; // 테두리 따라 · 옆면 · 띠 · 토퍼 글씨는 한 줄
   const out = [];
   // 첫 문장: 글귀가 들어간 레터링 케이크 사진
   const pt0 = (o.plateText || '').trim();
   out.push(t
-    ? `A photorealistic photo of a Korean custom lettering cake (레터링 케이크) with the Korean words "${t}" hand-piped on top in ${ink} buttercream${pt0 ? `, and the words "${pt0}" piped on the white cake board under it` : ''}.`
+    ? `A photorealistic photo of a Korean custom lettering cake (레터링 케이크) with the Korean words "${t}" hand-piped ${posOn && tpos !== 'top' ? 'on the cake' : 'on top'} in ${ink} buttercream${pt0 ? `, and the words "${pt0}" piped on the white cake board under it` : ''}.`
     : pt0 ? `A photorealistic photo of a Korean custom cake on a white square cake board, with the Korean words "${pt0}" hand-piped on the board (no writing on the cake top).`
     : 'A photorealistic photo of a Korean custom cake from a small boutique bakery, with no writing on it.');
   // 같이 보낸 사진들의 역할
@@ -323,7 +439,8 @@ export function cakePrompt(cat, { text = '', request = '', hasImage = false, opt
     : (hasImage ? cat.en : cat.enNoImg || cat.en).replace(/,? ?(large and )?centered on the upper two-thirds of the top\.?$/, '').replace(/\.$/, '');
   out.push(`On the top: ${design}${hasImage && !['photo', 'remake'].includes(cat.id) ? ' (use the attached photo only as the reference — make a brand-new photo of a real cake, do not paste the photo)' : ''}.`);
   if (t) {
-    out.push(`The lettering "${t}" is written ${PLACE_EN[layout] || PLACE_EN.below}${lines.length > 1 ? `, on two lines: "${lines[0]}" / "${lines[1]}"` : ', on one line'}, in ${FONT_EN[o.font] || FONT_EN.jua}, piped in ${ink} buttercream, large enough to read clearly. The Hangul characters are exactly: ${spellOut(t)}.`);
+    const place = posOn ? textPosEn({ ...o, textPos: tpos, textSpot: spot }) : PLACE_EN[layout] || PLACE_EN.below;
+    out.push(`The lettering "${t}" is written ${place}${lines.length > 1 ? `, on two lines: "${lines[0]}" / "${lines[1]}"` : ', on one line'}, in ${FONT_EN[o.font] || FONT_EN.jua}, piped in ${ink} buttercream, clear enough to read easily. The Hangul characters are exactly: ${spellOut(t)}.`);
   }
   // 장식
   const deco = [...(o.toppings || []).map((x) => TOP_EN2[x]).filter(Boolean), o.candle && 'two thin pastel birthday candles at the back of the top (unlit)'].filter(Boolean);
@@ -342,25 +459,37 @@ export function cakePrompt(cat, { text = '', request = '', hasImage = false, opt
   return out.join('\n');
 }
 
-const PRO = ['gemini-3-pro-image', 'gemini-3.1-flash-image'];
-const STD = ['gemini-3.1-flash-image', 'gemini-3-pro-image'];
+// 늘 글씨를 잘 쓰는 순서: gemini-3-pro-image 먼저 → (시간 초과 · 연결 끊김 · 실패면) gemini-3.1-flash-image 로 한 번 더
+const MAKE_MODELS = ['gemini-3-pro-image', 'gemini-3.1-flash-image'];
 export async function makeCakeImage({ cat, image = null, text = '', request = '', opts = {}, onStatus }) {
-  // 구글 제미나이(나노바나나)로만 — 키가 없으면 연결하라고 알려 준다
-  const { geminiKey } = getState().settings || {};
-  if (!geminiKey) throw new Error('구글 제미나이 키를 먼저 연결해 주세요 (마이 › 지도·AI 연결)');
+  const t0 = Date.now();
+  // 구글 제미나이로만 — 키가 없으면 연결하라고 알려 준다
+  const geminiKey = cleanKey(getState().settings?.geminiKey);
+  if (!geminiKey) throw new AiError('구글 제미나이 키를 먼저 연결해 주세요 (마이 › 지도·AI 연결)', { step: AI_STEP.key, nokey: true, ms: 0 });
   const o = { ...MAKE_DEFAULT, ...opts };
-  const input = image ? await fitImage(image, { max: 1024, q: 0.9 }) : null;
+  const phone = isPhone();
+  // 손님 사진: 휴대폰이면 768px · 품질 0.85 (보내는 양 줄이기)
+  let input = null;
+  if (image) {
+    onStatus?.('사진을 읽는 중…');
+    try { input = await fitImage(image, phone ? { max: 768, q: 0.85 } : { max: 1024, q: 0.9 }); }
+    catch (e) { throw new AiError(BAD_PHOTO, { step: AI_STEP.read, raw: errLine(e), ms: Date.now() - t0 }); }
+  }
   const meta = { mode: 'make', cat: cat.id, opts: { design: cat.design || 'simple', styles: cat.styles || [], shape: o.shape, size: o.size, cream: o.cream, toppings: o.toppings } };
-  const pro = o.quality === 'pro';
-  // 실물 레터링 케이크 스타일 참고 사진 (public/style-refs · 못 읽으면 빼고 진행)
-  const refs = (await Promise.all(refsFor(cat.id).map((r) => fitImage(`${import.meta.env.BASE_URL}style-refs/${r.file}`, { max: 640, q: 0.85 }).catch(() => null)))).filter(Boolean);
-  onStatus?.(pro ? '나노바나나 Pro가 글귀까지 넣어 그리는 중… (20~40초)' : '나노바나나가 글귀까지 넣어 그리는 중… (10~30초)');
-  const src = await fitImage(await gemini(geminiKey, cakePrompt(cat, { text, request, hasImage: !!input, opts: o, refCount: refs.length }), [input, ...refs].filter(Boolean), '1:1', pro ? PRO : STD), { max: 900 });
-  return { pic: savePic({ id: 'my-' + uid(), src, at: Date.now(), ...meta, engine: 'gemini' }), engine: 'gemini' };
+  // 실물 레터링 케이크 스타일 참고 사진 (public/style-refs · 못 읽으면 빼고 진행) — 휴대폰이면 1장만 512px
+  const refList = phone ? refsFor(cat.id).slice(0, 1) : refsFor(cat.id);
+  const refs = (await Promise.all(refList.map((r) => fitImage(`${import.meta.env.BASE_URL}style-refs/${r.file}`, phone ? { max: 512, q: 0.85 } : { max: 640, q: 0.85 }).catch(() => null)))).filter(Boolean);
+  onStatus?.('글귀까지 넣어 그리는 중… (20~40초)');
+  const g = await gemini(geminiKey, cakePrompt(cat, { text, request, hasImage: !!input, opts: o, refCount: refs.length }), [input, ...refs].filter(Boolean), '1:1', MAKE_MODELS, { onStatus, t0 });
+  onStatus?.('사진을 받는 중…');
+  let src;
+  try { src = await fitImage(g.img, { max: 900 }); }
+  catch (e) { throw new AiError('만든 사진을 이 기기에서 열지 못했어요', { step: AI_STEP.decode, raw: errLine(e), model: g.model, ms: Date.now() - t0 }); }
+  return { pic: savePic({ id: 'my-' + uid(), src, at: Date.now(), ...meta, engine: 'gemini' }), engine: 'gemini', model: g.model, ms: Date.now() - t0 };
 }
 // 지금 쓸 수 있는 엔진 설명
 export function engineInfo(settings = getState().settings || {}) {
-  if (settings.geminiKey) return { name: '구글 제미나이', sub: '키 연결됨 · 가장 정확해요' };
+  if (cleanKey(settings.geminiKey)) return { name: '구글 제미나이', sub: '키 연결됨 · 가장 정확해요' };
   if (settings.hfToken) return { name: '무료 AI (FLUX)', sub: '허깅페이스 토큰 연결됨 · 하루 사용량이 넉넉해요' };
   return { name: '무료 AI (FLUX)', sub: '하루 몇 번 무료 · 다 쓰면 무료 대기열(10~20분)로 만들어요' };
 }

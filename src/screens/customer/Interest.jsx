@@ -16,9 +16,10 @@ import Sketch from '../../components/Sketch.jsx';
 import { removePic, saveEdited } from '../../lib/imagegen.js';
 import { useApp, setState } from '../../lib/state.js';
 import { nav, back, queryOf, navAfterSheet } from '../../lib/router.js';
-import { getStores, rankStores, distKm, fmtKm, headlinePrice, keywordsOf, GUS, BUDGETS } from '../../lib/stores.js';
+import { getStores, rankStores, distKm, fmtKm, headlinePrice, keywordsOf, canOrderInApp, GUS } from '../../lib/stores.js';
 import { SHOP_PHOTO_GROUPS, photoName } from '../../lib/shopPhotos.js';
 import CAKE_CATS from '../../data/cakeCats.json';
+import CAKE_TAGS from '../../data/cakeTags.json';
 import { MAKE_CATS } from '../../data/makeCats.js';
 import { PICKS } from '../../data/picks.js';
 import { loadImage, toDataURL, analyzeImage, loadDataURL } from '../../lib/image.js';
@@ -263,31 +264,59 @@ function feedTags(s) {
   const extra = String(raw).replace(/\(.*?\)/g, '').split(/[,，·/]/).map((t) => t.trim()).filter(Boolean).map((t) => TAG_SAME[t] || t);
   return [...new Set([...keywordsOf(s, 8).map((t) => TAG_SAME[t] || t), ...extra])].slice(0, 6);
 }
-// 피드 필터: 지역 · 거리 · 가격 · 당일 픽업. 가격과 당일 픽업은 정보가 확인된 가게만 맞는 것으로 본다(수원 평균값은 쓰지 않음)
-const NO_FILTER = { gu: '', km: 0, budget: '', sameDay: false };
+// 피드 필터: 지역 · 거리 · 가격대 · 용도 · 그림 종류 · 당일 픽업.
+//  가격대와 당일 픽업은 정보가 확인된 가게만 맞는 것으로 본다(수원 평균값은 쓰지 않음). 사진마다 가격을 붙이지는 않고 칩으로만 거른다.
+//  용도(생일·퇴직·칠순·기념일·축하)는 케이크에 적힌 문구로, 그림 종류는 케이크 위 그림으로 나눈 표(data/cakeTags.json · data/cakeCats.json)를 쓴다.
+const NO_FILTER = { gu: '', km: 0, budget: '', sameDay: false, use: '', draw: '' };
 const FEED_KM = [1, 3, 5];
 const FEED_FILTER = 'ake-feed-filter';
+const FEED_BUDGETS = [['p1', '1만원대', 10000, 19999], ['p2', '2만원대', 20000, 29999], ['p3', '3만원대', 30000, 39999], ['p4', '4만원대', 40000, 49999], ['p5', '5만원 이상', 50000, Infinity]];
+const USES = [['bday', '생일'], ['retire', '퇴직'], ['elder', '칠순'], ['anniv', '기념일'], ['congrats', '축하']];
+const DRAWS = [['character', '캐릭터'], ['pet', '반려동물'], ['person', '인물']];
+const DRAW_OF_CAT = { character: 'character', emoji: 'character', pet: 'pet', person: 'person' };
+const usesOf = (id) => CAKE_TAGS[id]?.o || [];
+const drawOf = (id) => CAKE_TAGS[id]?.d || DRAW_OF_CAT[CAKE_CATS[id]] || '';
+// 확인된 가격표만: 사장님 메뉴(사이즈 · 직접 추가한 사이즈) → 공개 가격(크기마다 [최저, 최고])
+function priceSpans(s) {
+  if (!s) return [];
+  if (s.menu) return [...Object.values(s.menu.sizes || {}).filter((v) => v != null).map((v) => [v, v]), ...(s.menu.customSizes || []).filter((z) => z?.price != null).map((z) => [z.price, z.price])];
+  if (s.price) return Object.values(s.price).filter(Array.isArray).map(([a, b]) => [a, b ?? a]);
+  return [];
+}
+// 그 가격대 케이크가 하나라도 있는 가게
 const BUDGET_TEST = (id, s) => {
-  if (!s || !(s.menu || s.price)) return false;
-  const h = headlinePrice(s), b = BUDGETS.find((x) => x.id === id);
-  return !!h && !!b && h.lo >= b.r[0] && h.lo <= b.r[1];
+  const b = FEED_BUDGETS.find((x) => x[0] === id);
+  return !!b && priceSpans(s).some(([lo, hi]) => lo <= b[3] && hi >= b[2]);
 };
-const passFeed = (g, f) => (!f.gu || g.gu === f.gu) && (!f.km || g.d <= f.km) && (!f.budget || BUDGET_TEST(f.budget, g.s)) && (!f.sameDay || g.s?.sameDay === true);
-const filterN = (f) => (f.gu ? 1 : 0) + (f.km ? 1 : 0) + (f.budget ? 1 : 0) + (f.sameDay ? 1 : 0);
-function FeedFilter({ base, value, onApply, onClose }) {
+const passFeed = (p, f) => {
+  const g = p.g;
+  return (!f.gu || g.gu === f.gu) && (!f.km || g.d <= f.km) && (!f.budget || BUDGET_TEST(f.budget, g.s)) && (!f.sameDay || g.s?.sameDay === true)
+    && (!f.use || usesOf(p.id).includes(f.use)) && (!f.draw || drawOf(p.id) === f.draw);
+};
+const filterN = (f) => ['gu', 'km', 'budget', 'sameDay', 'use', 'draw'].filter((k) => f[k]).length;
+// 예전에 저장된 필터(가격 칸 이름이 달랐음)도 문제없이 읽는다
+const cleanFilter = (f = {}) => ({
+  ...NO_FILTER, ...f,
+  budget: FEED_BUDGETS.some((b) => b[0] === f.budget) ? f.budget : '',
+  use: USES.some((u) => u[0] === f.use) ? f.use : '',
+  draw: DRAWS.some((d) => d[0] === f.draw) ? f.draw : '',
+});
+function FeedFilter({ items, value, onApply, onClose }) {
   const [f, setF] = useState(value);
-  const count = (patch) => base.filter((g) => passFeed(g, { ...f, ...patch })).length;
+  const count = (patch) => items.filter((p) => passFeed(p, { ...f, ...patch })).length;
   const total = count({});
   const opt = (key, v, off, name) => {
     const on = f[key] === v, c = count({ [key]: v });
-    return <button key={name} type="button" aria-pressed={on} disabled={!on && c === 0} className={`chip ${on ? 'on' : ''}`} onClick={() => setF({ ...f, [key]: on ? off : v })}>{name}<small>{c}곳</small></button>;
+    return <button key={name} type="button" aria-pressed={on} disabled={!on && c === 0} className={`chip ${on ? 'on' : ''}`} onClick={() => setF({ ...f, [key]: on ? off : v })}>{name}<small>{c}장</small></button>;
   };
   return (
     <Sheet open onClose={onClose} title="필터"
-      footer={<div className="ff-foot"><button className="btn line" onClick={() => setF(NO_FILTER)}>초기화</button><button className="btn pri grow" disabled={!total} onClick={() => onApply(f)}>{total ? `가게 ${total}곳 보기` : '맞는 가게가 없어요'}</button></div>}>
+      footer={<div className="ff-foot"><button className="btn line" onClick={() => setF(NO_FILTER)}>초기화</button><button className="btn pri grow" disabled={!total} onClick={() => onApply(f)}>{total ? `사진 ${total}장 보기` : '맞는 사진이 없어요'}</button></div>}>
       <div className="ff-sec"><b>지역</b><div className="chips wrap">{GUS.map((g) => opt('gu', g, '', g))}</div></div>
       <div className="ff-sec"><b>거리</b><div className="chips wrap">{FEED_KM.map((k) => opt('km', k, 0, `${k}km 안`))}</div></div>
-      <div className="ff-sec"><b>가격</b><div className="chips wrap">{BUDGETS.map((b) => opt('budget', b.id, '', b.name))}</div><small className="ff-note">가격이 확인된 가게만 나와요.</small></div>
+      <div className="ff-sec"><b>가격대</b><div className="chips wrap">{FEED_BUDGETS.map(([id, name]) => opt('budget', id, '', name))}</div><small className="ff-note">가격이 확인된 가게만 나와요. 그 가격대 케이크가 있는 가게예요.</small></div>
+      <div className="ff-sec"><b>용도</b><div className="chips wrap">{USES.map(([id, name]) => opt('use', id, '', name))}</div><small className="ff-note">케이크에 적힌 문구로 나눴어요. 칠순에는 환갑·팔순도 함께 나와요.</small></div>
+      <div className="ff-sec"><b>그림 종류</b><div className="chips wrap">{DRAWS.map(([id, name]) => opt('draw', id, '', name))}</div><small className="ff-note">케이크 위 그림으로 나눴어요.</small></div>
       <div className="ff-sec"><b>픽업</b><div className="chips wrap">{opt('sameDay', true, false, '당일 픽업')}</div><small className="ff-note">당일 픽업이 확인된 가게만 나와요.</small></div>
     </Sheet>
   );
@@ -310,7 +339,7 @@ function ShopFeed() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState(() => {
     // 가게를 보고 돌아왔을 때만 고른 필터를 되살린다
-    try { if (sessionStorage.getItem(FEED_KEEP) === '1') return { ...NO_FILTER, ...JSON.parse(sessionStorage.getItem(FEED_FILTER) || '{}') }; } catch { /* 처음부터 */ }
+    try { if (sessionStorage.getItem(FEED_KEEP) === '1') return cleanFilter(JSON.parse(sessionStorage.getItem(FEED_FILTER) || '{}')); } catch { /* 처음부터 */ }
     return NO_FILTER;
   });
   const [filterOpen, setFilterOpen] = useState(false);
@@ -364,7 +393,7 @@ function ShopFeed() {
     return all.sort((a, b) => tagRank.current.get(a) - tagRank.current.get(b));
   }, [tagsByNo]);
   const qq = norm(q);
-  const shown = photos.filter((p) => passFeed(p.g, filter) && (!tag || tagsByNo.get(p.g.no)?.includes(tag)) && (!qq || norm(p.g.name).includes(qq)));
+  const shown = photos.filter((p) => passFeed(p, filter) && (!tag || tagsByNo.get(p.g.no)?.includes(tag)) && (!qq || norm(p.g.name).includes(qq)));
   const openStore = (id) => {
     try { sessionStorage.setItem(FEED_KEEP, '1'); } catch { /* 순서 유지 실패해도 이동 */ }
     setInfo(null);
@@ -395,13 +424,13 @@ function ShopFeed() {
       </div>
       {shown.length > n && <ScrollMore key={n} onMore={() => setN((x) => x + 24)} />}
       <div className="xs muted" style={{ padding: '0 16px 16px' }}>사진은 카카오맵 · 네이버 블로그에 올라온 사진이에요.</div>
-      {filterOpen && <Portal><FeedFilter base={base} value={filter} onApply={applyFilter} onClose={() => setFilterOpen(false)} /></Portal>}
+      {filterOpen && <Portal><FeedFilter items={photos} value={filter} onApply={applyFilter} onClose={() => setFilterOpen(false)} /></Portal>}
       {info && (
         <Portal>
           <Sheet open onClose={() => { setPick(false); setInfo(null); }} title={info.g.s ? <button type="button" className="kmdrop" onClick={() => openStore(info.g.s.id)}><span>{info.g.name}</span><Icon n="down" size="sm" /></button> : info.g.name}
             footer={info.g.s ? <button className="btn pri block" onClick={() => setPick(true)}>주문하기</button> : null}>
             {info.thumb && <img loading="lazy" decoding="async" className="fsheet-photo" src={info.url || info.thumb} alt="" />}
-            {priceOf(info.g.s) && <div className="sg-pr fsheet-pr">{priceOf(info.g.s)}</div>}
+            {priceOf(info.g.s) && <div className="sg-pr fsheet-pr">{canOrderInApp(info.g.s) ? '' : '예상 견적 '}{priceOf(info.g.s)}</div>}
             <div className="fsheet-meta">{[info.g.gu, info.g.d < 999 ? fmtKm(info.g.d) : null, `사진 ${info.g.photos.length}장`].filter(Boolean).join(' · ')}</div>
             {feedTags(info.g.s).length > 0 && <div className="fsheet-tags">{feedTags(info.g.s).map((t) => <span key={t} className="tag">{t}</span>)}</div>}
             {!info.g.s && <div className="xs muted" style={{ marginTop: 10 }}>이 가게 정보를 아직 불러오지 못했어요.</div>}
@@ -571,7 +600,7 @@ function MyPics({ onNew }) {
     {pics.length + jobs.length === 0 ? <Empty icon="image">아직 만든 사진이 없어요.<br />지도의 ‘AI로 케이크 가게 찾기’에서 사진을 넣거나<br />위 버튼으로 만들어 보세요.</Empty> : (
       <div className="masonry">
         {jobs.map((j) => <div key={j.id} className="mi"><div className="im mwait"><AiOrb state="working" size={32} /><span>만드는 중<br />{j.queue != null ? `앞에 ${j.queue}명 · 약 ${Math.max(1, Math.round((j.wait || 60) / 60))}분` : '줄 서는 중'}</span></div><div className="t">AI 실사 사진</div></div>)}
-        {pics.map((p) => <div key={p.id} className="mi" role="button" tabIndex={0} onClick={() => nav(`/c/cake/${p.id}`)}><div className="im"><img loading="lazy" decoding="async" src={p.src} alt="" /><span className="ai">{p.edited ? '그림판' : 'AI'}</span></div><div className="t">{p.edited ? '그림판으로 고친 사진' : 'AI 실사 사진'}</div><div className="s">{ago(new Date(p.at).toISOString())}</div></div>)}
+        {pics.map((p) => <div key={p.id} className="mi" role="button" tabIndex={0} onClick={() => nav(`/c/cake/${p.id}`)}><div className="im"><img loading="lazy" decoding="async" src={p.src} alt="" /><span className="ai">{p.edited ? '그림판' : 'AI'}</span></div><div className="t">{p.memo || (p.edited ? '그림판으로 고친 사진' : 'AI 실사 사진')}</div><div className="s">{ago(new Date(p.at).toISOString())}</div></div>)}
       </div>
     )}
   </>);
@@ -681,6 +710,7 @@ export function CakeDetail({ params }) {
         </div>
         <div className="chead">
           <h2>{it ? it.t : mine.edited ? '그림판으로 고친 사진' : 'AI 실사 사진'}</h2>
+          {mine?.memo && <p className="small" style={{ margin: '4px 0 0', color: 'var(--ink2)' }}><Icon n="pen" size="sm" /> {mine.memo}</p>}
           <div className="spec"><span><i style={{ background: cream.hex }} />{cream.name}</span><span>{optName(SHAPES, o.sh)}</span><span>{designOf(o.d).name}</span>{it && <span>{sizeOf(it.sz).name} 크기</span>}{mine && <span>{ago(new Date(mine.at).toISOString())}</span>}</div>
           {it && <div className="hashes">{it.tags.slice(0, 6).map((t) => <button key={t} onClick={() => nav(`/c/saved?q=${encodeURIComponent(t)}`)}>#{t}</button>)}</div>}
         </div>

@@ -124,3 +124,29 @@
 .th-o .setrow .stepno { background: #EFF3E6; color: #4E6A2E; }
 .addsize .w { flex: 1; min-width: 0; }
 .addsize .w .inp { width: 100%; }
+
+/* 4-1 가게 화면: 정보 칸 · 케이크 사진 전체 */
+.sinfo { border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px; background: #fff; }
+.sinfo > div { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.sinfo > div:first-child { border-top: 0; }
+.sinfo > div > span { flex: none; width: 68px; color: var(--mute); font-weight: 500; }
+.sinfo > div > b { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; line-height: 1.45; }
+.sinfo > div > b.ask { color: var(--faint, #a39a94); font-weight: 500; }
+.cakegrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.cakegrid button { aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--cream); padding: 0; border: 0; display: block; }
+.cakegrid img, .cakegrid svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* 4-3 · 4-4 AI 만들기: 지금 단계는 점 구슬 · 화면 끄지 말기 안내 · 오류 자세히 · 메모 한 줄 */
+.cm-steps li.now > i { border-color: transparent; background: transparent; animation: none; }
+.cmo-note { display: flex; gap: 6px; align-items: flex-start; margin: 22px 0 0; padding: 10px 12px; border-radius: 12px; background: #FFF4E5; color: #7A4B00; font-size: 13.5px; line-height: 1.5; }
+.cmo-note .ico { flex: none; margin-top: 2px; }
+.mk-hint.warn { color: var(--danger, #C0392B); font-weight: 600; }
+.mk-errmsg { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.45; }
+.mk-errtab { border: 1px solid var(--line); border-radius: 14px; padding: 2px 12px; background: #fff; }
+.mk-errtab > div { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.mk-errtab > div:first-child { border-top: 0; }
+.mk-errtab > div > span { flex: none; width: 92px; color: var(--mute); }
+.mk-errtab > div > b { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; word-break: break-all; line-height: 1.45; }
+.mk-memo { display: block; margin: 12px 0 0; }
+.mk-memo > span { display: flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 700; color: var(--ink2); margin-bottom: 6px; }
+.hub-pics button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
