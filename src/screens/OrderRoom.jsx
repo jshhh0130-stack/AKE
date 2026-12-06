@@ -109,16 +109,17 @@ function Thread({ order, role, onCounter }) {
   const evs = (order.ev || []).filter((e) => e.t !== 'img' && (e.t !== 'ledit' || role === 'o'));
   return (
     <div className="thread">
-      {evs.map((ev) => {
+      {evs.map((ev, i) => {
         const mine = ev.by === role, sys = ev.by === 's' || ev.t === 'ledit';
         const text = evText(ev, order);
         const img = ev.img ? order.imgs?.[ev.img] : null;
+        const k = ev.id || `ev${i}-${ev.t}`; // 아주 예전 기록은 id가 없을 수 있다
         if (sys || (isSystemish(ev) && ev.t !== 'request' && !ev.msg && ['advance', 'paid'].includes(ev.t))) {
-          return <div key={ev.id} className="tsys"><span>{text}</span><small>{ago(ev.at)}</small></div>;
+          return <div key={k} className="tsys"><span>{text}</span><small>{ago(ev.at)}</small></div>;
         }
-        if (ev.t === 'change' || (ev.t === 'revise' && ev.changes?.length)) return <ChangeCard key={ev.id} ev={ev} order={order} role={role} mine={mine} onCounter={onCounter} />;
+        if (ev.t === 'change' || (ev.t === 'revise' && ev.changes?.length)) return <ChangeCard key={k} ev={ev} order={order} role={role} mine={mine} onCounter={onCounter} />;
         return (
-          <div key={ev.id} className={`bub ${mine ? 'me' : ''} ${ev.t !== 'msg' ? 'act' : ''}`}>
+          <div key={k} className={`bub ${mine ? 'me' : ''} ${ev.t !== 'msg' ? 'act' : ''}`}>
             {!mine && <small className="who">{ev.by === 'o' ? `${order.storeName} 사장님` : maskName(order.customer?.name) + '님'}</small>}
             {ev.t === 'proof' && <div className="proofimg">{img ? <img loading="lazy" decoding="async" src={img} alt="시안" /> : ev.img ? <div className="imgwait">사진 받는 중…</div> : <CakeView o={orderView(order)} fancy />}<span className="tag dark">제작 전 시안</span></div>}
             {ev.t === 'msg' && ev.img && (img ? <img loading="lazy" decoding="async" className="chatimg" src={img} alt="" /> : <div className="imgwait">사진 받는 중…</div>)}

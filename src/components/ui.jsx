@@ -129,7 +129,7 @@ export function CakeView({ o, fancy = false, bg = true, className, style }) {
 const C_TAG = { requested: ['가게에 전달됨', 'mute'], change: ['주문서 수정 중', 'warn'], confirmed: ['확정 · 결제해 주세요', 'pink'], paying: ['입금 확인 중', 'warn'], paid: ['입금 확인됨', 'pink'], proof: ['시안 확인해 주세요', 'warn'], making: ['제작 중', 'pink'], ready: ['픽업 대기', 'pink'], done: ['픽업 완료', 'mute'], declined: ['가게가 거절했어요', 'mute'] };
 const O_TAG = { requested: ['새 요청', 'newreq'], change: ['수정 주고받는 중', 'warn'], confirmed: ['확정 · 결제 전', 'pink'], paying: ['결제 확인 필요', 'newreq'], paid: ['입금 확인', 'pink'], proof: ['시안 확인 중', 'warn'], making: ['제작 중', 'pink'], ready: ['픽업 대기', 'pink'], done: ['픽업 완료', 'mute'], declined: ['거절함', 'mute'] };
 export function StatusTag({ status, owner, paid }) {
-  const s = STATUS[status] || { name: status, tone: 'mute' };
+  const s = STATUS[status] || { name: '진행 상태 확인 중', tone: 'mute' }; // 모르는(아주 예전) 상태 값은 영어 그대로 보이지 않게
   let [name, tone] = (owner ? O_TAG : C_TAG)[status] || [s.name, s.tone];
   return <span className={`tag ${tone}`}>{name}</span>;
 }

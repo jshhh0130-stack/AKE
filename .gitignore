@@ -4,6 +4,8 @@ android/
 .DS_Store
 *.log
 tools/shots/
+# 5단계 확인용 화면 사진(내 컴퓨터에만 둠)
+screenshots/
 .env
 .env.*
 tools/gallery/raw/
