@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import Coach from './Coach.jsx';
 import { nav } from '../lib/router.js';
 import { setState, getState } from '../lib/state.js';
+import { CAKE_ICON } from '../lib/pinIcon.js';
 
 let listeners = [];
 export function startTour(kind = 'main') { listeners.forEach((f) => f(kind)); }
@@ -35,13 +36,13 @@ const mapRect = () => {
 const STAMP_SVG = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M5.5 20v-6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6M12 12V8.6" /></svg>;
 const LEGEND = (
   <span className="lgx">
-    <span><span className="pinx"><i />3.8만~</span>케이크 가게</span>
-    <span><span className="pinx"><span className="stampx">{STAMP_SVG}</span><i />4.2만~</span>iAKE 입점</span>
+    <span><span className="pinx"><i dangerouslySetInnerHTML={{ __html: CAKE_ICON }} />3.8만~</span>케이크 가게</span>
+    <span><span className="pinx"><span className="stampx">{STAMP_SVG}</span><i dangerouslySetInnerHTML={{ __html: CAKE_ICON }} />4.2만~</span>iAKE 입점</span>
   </span>
 );
 // 1차: 지도 화면만 (안으로 들어가지 않는다)
 const MAIN = [
-  { n: 1, rect: mapRect, radius: 20, title: '내 주변 케이크 지도', body: <>핀에는 1호 가격이 보여요. <b>동그라미</b>는 케이크 가게, <b>도장</b>이 찍힌 곳은 iAKE에 입점해 앱으로 바로 주문돼요.{LEGEND}</>,
+  { n: 1, rect: mapRect, radius: 20, title: '내 주변 케이크 지도', body: <>핀에는 1호 가격이 보여요. <b>케이크 그림</b>은 케이크 가게, <b>도장</b>이 찍힌 곳은 iAKE에 입점해 앱으로 바로 주문돼요.{LEGEND}</>,
     enter: () => { findSheet(false); return goto('/c'); } },
   { n: 2, sel: '.bsheet', pad: 0, radius: 24, title: '가게 정보는 아래에서', body: '사진 · 가격 · 거리를 한눈에 보고, 누르면 가게 화면으로 가요. 위로 올리면 더 많이 보여요.',
     enter: () => goto('/c') },

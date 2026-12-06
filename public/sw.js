@@ -1,5 +1,5 @@
 // 에이크 서비스워커: 새 배포는 바로 적용(skipWaiting). index.html 은 HTTP 캐시(Pages max-age=600)를 쓰지 않는다.
-const CACHE = 'aike-v15';
+const CACHE = 'aike-v16';
 // 설치할 때 첫 문서와 오프라인 안내 화면을 미리 담아 둔다(하나라도 못 받아도 설치는 계속)
 const PRECACHE = ['./', './index.html', './offline.html', './brand/logo.webp', './brand/home-cake.webp'];
 self.addEventListener('install', (e) => {

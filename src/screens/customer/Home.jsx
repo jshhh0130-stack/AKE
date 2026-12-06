@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import MapView from '../../components/MapView.jsx';
+import { CAKE_ICON } from '../../lib/pinIcon.js';
 import { loadKakao, kakaoKeyOf, sweepSuwon, onKakao, kakaoStatus, kakaoFind } from '../../lib/kakao.js';
 import { startTour } from '../../components/Tour.jsx';
 import { LocShareSheet, myLocation } from '../../components/Share.jsx';
@@ -352,7 +353,7 @@ export default function CustomerHome() {
               </div>
             </div>
             <div className="legendrow">
-              <span><i className="lstamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M5.5 20v-6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6M12 12V8.6" /></svg></i>iAKE 입점 · 앱 주문</span><span><i className="l1" />케이크 가게</span>
+              <span><i className="lstamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M5.5 20v-6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6M12 12V8.6" /></svg></i>iAKE 입점 · 앱 주문</span><span><i className="l1" dangerouslySetInnerHTML={{ __html: CAKE_ICON }} />케이크 가게</span>
               <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} onClick={() => { setCmpMode(!cmpMode); setCmp([]); if (!cmpMode) toast('비교할 가게를 2~3곳 눌러 주세요'); }}>{cmpMode ? '비교 취소' : '비교'}</button>
             </div>
             {!gKey && !kKey && <a className="osm-line" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">지도 © OpenStreetMap</a>}

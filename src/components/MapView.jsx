@@ -8,11 +8,12 @@ import { esc } from '../lib/util.js';
 import { toast } from './ui.jsx';
 import { loadGoogle } from '../lib/gplaces.js';
 import { loadKakao } from '../lib/kakao.js';
+import { CAKE_ICON } from '../lib/pinIcon.js';
 
 
 // pin: { s, price, name, color, img, match }
-// 모양: [분홍 케이크 동그라미 + 가격] 말풍선 → 아래 뾰족 꼬리 → 그 밑에 가게 이름(카카오맵 글씨처럼 흰 테두리)
-// 앱 주문 가게는 분홍으로 꽉 채우고, 정보가 적은 가게는 회색. 멀리 보면 이름·가격을 숨기고 동그라미만.
+// 모양: [케이크 그림 + 가격] 말풍선 → 아래 뾰족 꼬리 → 그 밑에 가게 이름(카카오맵 글씨처럼 흰 테두리)
+// 멀리 보면 이름·가격을 숨기고 작은 네모 칸에 케이크 그림만. (12/06: 분홍 동그라미는 모여 있으면 불편해서 뺐다)
 // 겹치는 가게 이름 숨기기: 고른 가게 → 추천 순위(r) 순으로 이름을 놓고, 앞에 놓인 이름·다른 핀과 겹치면 숨긴다
 const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 export function declutter(root) {
@@ -32,14 +33,14 @@ export function declutter(root) {
 }
 const declutterSoon = (el) => requestAnimationFrame(() => requestAnimationFrame(() => declutter(el)));
 
-// 지도 핀: 모든 가게를 같은 핑크 알약 [● 3.8만~]으로. 에이크 입점(앱 주문) 가게에는 케이크 도장을 '쾅' 찍어 한눈에 구분.
+// 지도 핀: 모든 가게를 같은 모양 [케이크 그림 3.8만~]으로. 에이크 입점(앱 주문) 가게에는 케이크 도장을 '쾅' 찍어 한눈에 구분.
 const STAMP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M5.5 20v-6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6M5.5 15.6c1.4.9 2.8.9 4.2 0s2.8-.9 4.2 0 2.8.9 4.1 0M12 12V8.6"/><path d="M12 3.6c1 1.1 1 2.2 0 2.8-1-.6-1-1.7 0-2.8z" fill="currentColor"/></svg>';
 export const pinHTML = (p, sel, r = 0) => {
   const s = p.s;
   const cls = s.kind === 'partner' ? 'app' : s.kind === 'public' && !s.verified && !s.price && !s.k ? 'dimmed' : 'pub';
   const tag = p.match != null ? `<em>${p.match}%</em>` : p.price ? `<b>${esc(p.price)}</b>` : '';
   const stamp = cls === 'app' ? `<span class="stamp" title="에이크 입점 · 앱 주문">${STAMP}</span>` : '';
-  return `<div class="pin2 v2 ${cls}${tag ? '' : ' solo'}${sel ? ' sel' : ''}" data-r="${r}" title="${esc(s.name)}"><div class="pb">${stamp}<i></i>${tag}</div><div class="tip"></div><span class="pn">${esc(p.name)}</span></div>`;
+  return `<div class="pin2 v2 ${cls}${tag ? '' : ' solo'}${sel ? ' sel' : ''}" data-r="${r}" title="${esc(s.name)}"><div class="pb">${stamp}<i>${CAKE_ICON}</i>${tag}</div><div class="tip"></div><span class="pn">${esc(p.name)}</span></div>`;
 };
 const meHTML = (kind) => `<div class="me-dot ${kind === 'gps' ? '' : 'place'}"></div>`;
 
