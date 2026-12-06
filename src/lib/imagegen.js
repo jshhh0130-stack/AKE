@@ -465,7 +465,7 @@ export async function makeCakeImage({ cat, image = null, text = '', request = ''
   const t0 = Date.now();
   // 구글 제미나이로만 — 키가 없으면 연결하라고 알려 준다
   const geminiKey = cleanKey(getState().settings?.geminiKey);
-  if (!geminiKey) throw new AiError('구글 제미나이 키를 먼저 연결해 주세요 (마이 › 지도·AI 연결)', { step: AI_STEP.key, nokey: true, ms: 0 });
+  if (!geminiKey) throw new AiError('구글 제미나이 키를 먼저 연결해 주세요 (내 계정 › 지도·AI 연결)', { step: AI_STEP.key, nokey: true, ms: 0 });
   const o = { ...MAKE_DEFAULT, ...opts };
   const phone = isPhone();
   // 손님 사진: 휴대폰이면 768px · 품질 0.85 (보내는 양 줄이기)

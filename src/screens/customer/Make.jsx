@@ -38,7 +38,7 @@ const sec = (ms) => (ms != null ? `${(ms / 1000).toFixed(1)}초` : '-');
 // 실패했을 때: 왜 안 됐는지 그대로 보여 주고 [오류 내용 복사]
 function MakeError({ err, onClose, onRetry }) {
   const i = err?.info || {};
-  const tip = i.nokey ? '마이 › 지도·AI 연결에서 제미나이 키를 넣어 주세요.'
+  const tip = i.nokey ? '내 계정 › 지도·AI 연결에서 제미나이 키를 넣어 주세요.'
     : i.timeout || i.retry ? '인터넷이 느리거나 화면이 꺼지면 끊길 수 있어요. 와이파이에서 화면을 켠 채로 다시 해 주세요.'
     : i.status === 400 || i.status === 403 ? '설정에서 키를 지우고 다시 붙여 넣어 주세요. 이 기기·이 브라우저에 저장된 키를 써요.'
     : i.status === 429 ? '오늘 쓸 수 있는 양을 다 썼어요. 잠시 뒤에 다시 해 주세요.'
@@ -248,7 +248,7 @@ export function MakeForm({ params }) {
 
         {!hasKey && (
           <div className="mk-engine">
-            <b>구글 제미나이 키를 먼저 연결해 주세요</b><br />이 기기에 키가 아직 없어요. 마이 › 지도·AI 연결 › AI 실사 사진에 키를 넣으면 바로 만들 수 있어요.<br /><span className="xs">키는 기기·브라우저마다 따로 저장돼요. 홈 화면에 추가한 앱과 사파리·크롬은 서로 다른 곳이에요.</span>
+            <b>구글 제미나이 키를 먼저 연결해 주세요</b><br />이 기기에 키가 아직 없어요. 내 계정 › 지도·AI 연결 › AI 실사 사진에 키를 넣으면 바로 만들 수 있어요.<br /><span className="xs">키는 기기·브라우저마다 따로 저장돼요. 홈 화면에 추가한 앱과 사파리·크롬은 서로 다른 곳이에요.</span>
             <button className="btn sm sec" style={{ marginTop: 10, width: '100%' }} onClick={() => nav('/settings')}>키 연결하러 가기</button>
           </div>
         )}
