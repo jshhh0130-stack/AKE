@@ -115,7 +115,7 @@ export default function Insight() {
           {TOOLS.map(([n, p, d]) => <div key={n} className="kv"><span>{n}</span><b>{p} · <span className="muted" style={{ fontWeight: 600 }}>{d}</span></b></div>)}
           <div className="note pink" style={{ marginTop: 10 }}>사장님용 관리 도구는 이미 여럿 있지만, <b>가게의 실제 옵션·가격과 연결된 미리보기를 손님이 보고 고르는 화면</b>은 비어 있어요. 에이크는 이 빈자리 + 사장님 승인만 남기는 구조예요.</div>
         </div>
-        <div className="xs muted" style={{ margin: '14px 2px 24px', lineHeight: 1.6 }}>※ 수치는 팀 조사 자료에서 옮겼어요. 발표 전에 원문을 한 번 더 확인해 주세요. 가게 정보는 공개 자료라 바뀌었을 수 있어요.</div>
+        <div className="xs muted" style={{ margin: '14px 2px 24px', lineHeight: 1.6 }}>가게 정보는 공개 자료라 바뀌었을 수 있어요.</div>
       </div>
     </div>
   );

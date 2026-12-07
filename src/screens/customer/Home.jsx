@@ -357,7 +357,7 @@ export default function CustomerHome() {
               <span><i className="lstamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M5.5 20v-6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6M12 12V8.6" /></svg></i>iAKE 입점 · 앱 주문</span><span><i className="l1" dangerouslySetInnerHTML={{ __html: CAKE_ICON }} />케이크 가게</span>
               <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} onClick={() => { setCmpMode(!cmpMode); setCmp([]); if (!cmpMode) toast('비교할 가게를 2~3곳 눌러 주세요'); }}>{cmpMode ? '비교 취소' : '비교'}</button>
             </div>
-            {!gKey && !kKey && <a className="osm-line" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">지도 © OpenStreetMap</a>}
+            {/* 12/07: 지도 저작권은 지도 오른쪽 아래에 이미 보여서 목록 위 줄은 뺐다 */}
             <div className={`bl ${view === 'grid' ? 'grid' : ''}`}>
               {ranked.length === 0 && (
                 <div className="empty">이 조건에 맞는 가게가 없어요.<br />조건을 줄이거나 범위를 넓혀 보세요.

@@ -5,7 +5,7 @@ import { LocShareSheet } from '../../components/Share.jsx';
 import { CakeView, Header, Stars, toast, Empty } from '../../components/ui.jsx';
 import { useApp, setState } from '../../lib/state.js';
 import { nav, back, queryOf } from '../../lib/router.js';
-import { getStores, distKm, fmtKm, kindLabel, canOrderInApp, mapLinks, keywordsOf, hoursOf, SEED_UPDATED } from '../../lib/stores.js';
+import { getStores, distKm, fmtKm, canOrderInApp, mapLinks, keywordsOf, hoursOf } from '../../lib/stores.js';
 import { estimate, basisText } from '../../lib/price.js';
 import { storeLook } from '../../lib/cake.js';
 import { range, hash, shade, won } from '../../lib/util.js';
@@ -254,8 +254,8 @@ export default function StoreDetail({ params, path }) {
 
           {s.src?.length > 0 && (
             <div className="xs muted" style={{ marginTop: 20, lineHeight: 1.6 }}>
-              {kindLabel(s)} · 정보 출처 ({SEED_UPDATED} 조사): {s.src.map((u, i) => /^https?:/.test(u) ? <a key={i} href={u} target="_blank" rel="noreferrer" className="tapl" style={{ marginRight: 2 }}>[{i + 1}]</a> : <span key={i}>{u} </span>)}
-              <br />정보가 바뀌었을 수 있어요. 사장님이라면 사장님 모드에서 “우리 가게 찾기”로 직접 고칠 수 있어요.
+              정보 출처 {s.src.map((u, i) => /^https?:/.test(u) ? <a key={i} href={u} target="_blank" rel="noreferrer" className="tapl" style={{ marginRight: 2 }}>[{i + 1}]</a> : <span key={i}>{u} </span>)}
+              <br />정보가 바뀌었을 수 있어요.
             </div>
           )}
           <div style={{ height: 16 }} />

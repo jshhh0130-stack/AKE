@@ -285,3 +285,10 @@
 .donepage .dones + .ordcard, .dones + .ordcard { margin-top: 22px; }
 /* 요금 안내(예시) 머리 안내 */
 .plan .pl-ex { margin-bottom: 12px; }
+/* 12/07: 주문·상담 붙여넣기 — 캡처로 정리하기 버튼 */
+.kshotbtn { width: 100%; display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: var(--acc-bg, #F3F7EC); color: var(--ink); text-align: left; border: 0; }
+.kshotbtn .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kshotbtn b { font-size: 14.5px; font-weight: 800; }
+.kshotbtn small { font-size: 12px; color: var(--mute); }
+.kor { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font-size: 12px; color: var(--mute); }
+.kor::before, .kor::after { content: ''; flex: 1; height: 1px; background: var(--line); }

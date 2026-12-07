@@ -152,6 +152,7 @@ export function OwnerHome() {
   const { st, shop, list } = useShopOrders();
   const [gi, setGi] = useState(() => Math.floor(Math.random() * 4));
   const [paste, setPaste] = useState(false);
+  const [shot, setShot] = useState(null); // 주문·상담 붙여넣기에서 고른 캡처
   if (!shop) return <NoShop />;
   const t = ymd(today());
   const reqs = list.filter((o) => o.status === 'requested').sort((a, b) => a.o.date.localeCompare(b.o.date));
@@ -196,7 +197,7 @@ export function OwnerHome() {
           })()}
           <button className="kpastebtn" onClick={() => setPaste(true)}>
             <span className="ic"><Icon n="chat" /></span>
-            <span className="grow"><b>카톡 주문 붙여넣기</b><small>카톡으로 받은 주문 글을 붙여 넣으면 주문서 칸으로 나눠 드려요</small></span>
+            <span className="grow"><b>주문·상담 붙여넣기</b><small>카톡 글이나 상담 캡처를 넣으면 주문서로 정리해요</small></span>
             <Icon n="right" size="sm" />
           </button>
           {samples && <div className="note row" style={{ marginBottom: 12 }}><span className="grow">예시 주문이 들어 있어요. 실제로 쓰기 전에 지워 주세요.</span><button className="btn xs line" onClick={() => { removeSampleOrders(); toast('예시 주문을 지웠어요'); }}>예시 지우기</button></div>}
@@ -240,7 +241,8 @@ export function OwnerHome() {
           </div>
         </div>
       </div>
-      <KakaoPaste open={paste} onClose={() => setPaste(false)} />
+      <KakaoPaste open={paste} onClose={() => setPaste(false)} onShots={(fl) => { setPaste(false); setTimeout(() => setShot(fl), 450); }} />
+      <ShotImport open={!!shot} shared={shot} onClose={() => setShot(null)} onPaste={() => { setShot(null); setTimeout(() => setPaste(true), 450); }} />
       <OwnerTabBar current="/o" />
     </div>
   );
@@ -327,7 +329,7 @@ export function OwnerOrders({ path = '' }) {
         </div>
       )}
       <ShotImport open={add} shared={shared} onClose={() => { setAdd(false); setShared(null); }} onPaste={() => { setAdd(false); setTimeout(() => setPaste(true), 450); }} />
-      <KakaoPaste open={paste} onClose={() => setPaste(false)} />
+      <KakaoPaste open={paste} onClose={() => setPaste(false)} onShots={(fl) => { setPaste(false); setShared(fl); setTimeout(() => setAdd(true), 450); }} />
       <OwnerTabBar current="/o/orders" />
     </div>
   );

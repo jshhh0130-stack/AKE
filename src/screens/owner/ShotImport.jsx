@@ -93,7 +93,7 @@ export default function ShotImport({ open, onClose, onPaste, shared }) {
       footer={res ? <div className="btns"><button className="btn line" onClick={() => setRes(null)}>사진 다시 고르기</button><button className="btn ok" style={{ flex: 2 }} onClick={save}>주문으로 저장{price ? ` · ${won(price)}` : ''}</button></div>
         : <button className="btn ok block" disabled={!!step || !shots.length} onClick={make}>{step ? <><AiOrb state="searching" size={20} dark color="#ffffff" />{step.replace(/…$/, '')}</> : <><Icon n="wand" size="sm" />주문서 만들기{shots.length ? ` · 사진 ${shots.length}장` : ''}</>}</button>}>
       {!res ? (<>
-        <div className="small muted">카톡·인스타 DM으로 받은 주문 대화를 캡처해서 <b>여러 장 한꺼번에</b> 올리세요. 대화를 읽어서 주문 1건과 주문서 요약을 만들어 드려요.{st.settings.claudeKey ? ' (AI가 함께 읽어요)' : ''}</div>
+        <div className="small muted">카톡·인스타 DM으로 받은 주문 대화를 캡처해서 <b>여러 장 한꺼번에</b> 올리세요. 대화를 읽어서 주문 1건과 주문서 요약을 만들어 드려요.</div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { const fl = e.target.files; e.target.value = ''; if (fl?.length) addFiles(fl); }} />
         <div className="shotgrid">
           {shots.map((s, i) => (

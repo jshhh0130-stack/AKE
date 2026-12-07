@@ -1,7 +1,7 @@
 // 카톡 주문 붙여넣기 (사장님 '오늘' 화면)
 // 손님이 카톡으로 보낸 주문 글을 붙여 넣으면 → 이름·픽업 날짜·시간·사이즈·맛·크림색·문구·판 문구·초·알레르기를 칸에 나눠 보여 주고
 // 사장님이 고친 뒤 저장하면 → 종이 주문서 · 오늘 픽업 · 장부(매출)에 들어간다. 못 찾은 칸은 비워 두고 '확인 필요'.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { Sheet, PriceInput, toast } from '../../components/ui.jsx';
 import { AiOrb } from '../../components/AiOrb.jsx';
@@ -15,7 +15,8 @@ import { parseKakaoOrder, kakaoToOrder, KAKAO_EXAMPLES, KAKAO_NEED } from '../..
 import { SIZES, FLAVORS, RICE_FLAVORS, CREAMS } from '../../data/catalog.js';
 import { won } from '../../lib/util.js';
 
-export default function KakaoPaste({ open, onClose }) {
+// 12/07: '주문·상담 붙여넣기' — 글 대신 상담 캡처를 올리면 [사진으로 주문 추가](ShotImport)로 넘겨 주문서로 정리한다
+export default function KakaoPaste({ open, onClose, onShots }) {
   const st = useApp();
   const shop = st.shop;
   const [src, setSrc] = useState('');
@@ -24,6 +25,7 @@ export default function KakaoPaste({ open, onClose }) {
   const [miss, setMiss] = useState([]);
   const [price, setPrice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
   if (!shop) return null;
   const store = shopToStore(shop, 'partner');
   const sizes = SIZES.filter((z) => shop.menu?.sizes?.[z.id] != null);
@@ -56,11 +58,16 @@ export default function KakaoPaste({ open, onClose }) {
   };
   const est = f ? estimate(store, kakaoToOrder(f, extra)) : null;
   return (
-    <Sheet open={open} onClose={close} title="카톡 주문 붙여넣기"
+    <Sheet open={open} onClose={close} title="주문·상담 붙여넣기"
       footer={f ? <div className="btns"><button className="btn line" onClick={() => setF(null)}>다시 붙여넣기</button><button className="btn ok" style={{ flex: 2 }} onClick={save}>주문서로 저장 · {won(price || 0)}</button></div>
         : <button className="btn ok block" disabled={busy} onClick={split}>{busy ? <><AiOrb state="solving" size={20} dark color="#ffffff" />칸을 나누는 중</> : <><Icon n="wand" size="sm" />칸 나누기</>}</button>}>
       {!f ? (<>
-        <div className="small muted">손님이 카톡으로 보낸 주문 글을 그대로 붙여 넣으세요. 이름 · 날짜 · 사이즈 · 문구 등을 칸에 나눠 드려요.{st.settings.claudeKey ? ' (AI가 함께 읽어요)' : ''}</div>
+        <div className="small muted">카톡·DM으로 받은 주문·상담 글을 붙여 넣거나, 대화 캡처를 올리세요. 주문서로 정리해 드려요.</div>
+        {onShots && (<>
+          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { const fl = [...(e.target.files || [])]; e.target.value = ''; if (fl.length) { reset(); onShots(fl); } }} />
+          <button className="kshotbtn" onClick={() => fileRef.current?.click()}><Icon n="image" /><span className="grow"><b>상담 캡처로 정리하기</b><small>여러 장 한꺼번에 · 사진을 읽어 주문서 칸을 채워요</small></span><Icon n="right" size="sm" /></button>
+          <div className="kor"><span>또는 글 붙여넣기</span></div>
+        </>)}
         <textarea className="inp kpaste" value={src} onChange={(e) => setSrc(e.target.value)} placeholder={'예)\n성함: 김지수 / 010-1234-5678\n11월 28일 오후 2시 픽업\n1호 초코, 연핑크 크림\n문구: 지수야 생일 축하해'} />
         <div className="chips" style={{ marginTop: 8 }}>{KAKAO_EXAMPLES.map((x, i) => <button key={i} className="chip sm" onClick={() => setSrc(x)}>예시 {i + 1}</button>)}</div>
       </>) : (

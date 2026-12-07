@@ -68,7 +68,7 @@ export default function Plan() {
           <div className="pl-opt"><span className="k">안 3</span><div><b>손님에게는 받지 않기</b><small>손님 쪽 수수료·배달비 없이, 가게가 정한 가격 그대로</small></div></div>
           <p className="xs muted">계좌 이체·현장 카드 결제에는 수수료가 없어요. 결제는 아직 연결하지 않았어요.</p>
         </div>
-        <div className="xs muted center" style={{ margin: '14px 0 4px' }}>비슷한 서비스 요금: 월 5,000~55,000원 (시장 데이터 기준)</div>
+        <div style={{ height: 14 }} />
       </div>
       {owner && <OwnerTabBar current="/o/shop" />}
     </div>

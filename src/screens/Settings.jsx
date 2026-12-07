@@ -150,7 +150,7 @@ export function About() {
     <div className="screen">
       <Header title="앱 정보 · 데이터 출처" fallback="/c/my" />
       <div className="scroll pad">
-        <div className="card cream pad row" style={{ gap: 12 }}><LogoBadge size={48} /><div><Logo h={28} /><div className="xs muted" style={{ marginTop: 6 }}>버전 0.3 · 비즈니스 데이터 시각화 프로젝트</div></div></div>
+        <div className="card cream pad row" style={{ gap: 12 }}><LogoBadge size={48} /><div><Logo h={28} /><div className="xs muted" style={{ marginTop: 6 }}>버전 0.3</div></div></div>
         <div className="sec-t"><h3>가게 정보는 어디서 왔나요?</h3></div>
         <div className="card pad small">
           수원시에 <b>실제로 있는</b> 커스텀 케이크 전문점 <b>{SEED_STORES.length}곳</b>을 {SEED_UPDATED} 기준 공개 자료(다이닝코드·당근 비즈프로필·지역 목록·가게 SNS, 팀 직접 조사)에서 모았어요. 만든(가상) 가게는 없어요.
@@ -172,7 +172,7 @@ export function About() {
           <div className="xs muted" style={{ marginTop: 8 }}>{BENCH_NOTE} 실제 금액은 가게가 확정해요.</div>
         </div>
         <div className="sec-t"><h3>주문·대화는 어떻게 전달되나요?</h3></div>
-        <div className="card pad small">입점 가게로 보낸 주문과 대화는 <b>기기에서 암호화</b>한 뒤 공개 중계 서비스(ntfy.sh)를 거쳐 사장님 폰으로 전달돼요. 중계 서버는 내용을 읽을 수 없고 12시간만 보관해요. 주문 기록은 각자 기기에 저장돼요. 정식 서비스에서는 자체 서버·로그인으로 바꾸면 돼요.</div>
+        <div className="card pad small">입점 가게로 보낸 주문과 대화는 <b>기기에서 암호화</b>한 뒤 공개 중계 서비스(ntfy.sh)를 거쳐 사장님 폰으로 전달돼요. 중계 서버는 내용을 읽을 수 없고 12시간만 보관해요. 주문 기록은 각자 기기에 저장돼요.</div>
         <div className="sec-t"><h3>사용한 공개 서비스</h3></div>
         <div className="card pad xs muted">지도: Google Maps(키 연결 시) · Kakao Maps(키 연결 시) · © OpenStreetMap 기여자 · 주소 검색: Nominatim · 글꼴: Pretendard, Google Fonts · 메시지 중계: ntfy.sh · AI(선택): Claude API · AI 실사 사진: FLUX.1 공개 모델(허깅페이스 데모 · AI Horde 무료 대기열), 구글 제미나이(키 연결 시) · 관심 탭 예시 사진: FLUX.1 [schnell]</div>
         <div style={{ height: 24 }} />

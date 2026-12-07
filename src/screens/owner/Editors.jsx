@@ -89,7 +89,7 @@ function ShopPhotos({ shop, set }) {
           return (
             <div key={k} className="shph">
               <div className="im">{src ? <img src={src} alt={nm} loading="lazy" /> : <Icon n="image" />}</div>
-              <div className="cap"><b>{nm}</b>{!mine && t && <small>팀이 모은 사진</small>}</div>
+              <div className="cap"><b>{nm}</b>{!mine && t && <small>공개 사진</small>}</div>
               <PhotoPick onPick={(f) => put(k, f)} className="btn xs line block"><Icon n="camera" size="sm" />{src ? '바꾸기' : '올리기'}</PhotoPick>
             </div>
           );
