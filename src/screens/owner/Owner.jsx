@@ -52,6 +52,12 @@ function NoShop() {
   return <div className="screen"><Empty icon="store">아직 등록한 가게가 없어요.<div style={{ marginTop: 14 }}><button className="btn pri" onClick={() => nav('/o/setup', { replace: true })}>가게 등록하기</button></div></Empty></div>;
 }
 
+// 12/07: 새 요청 카드에 손님 요청사항을 바로 보이게 (수락·거절 전에 읽도록)
+function ReqMemo({ o }) {
+  const t = [o.o.request, o.o.allergy && `알레르기: ${o.o.allergy}`].filter(Boolean).join(' / ');
+  return <div className="reqmemo"><b>요청사항</b><span>{t || '따로 적은 요청사항이 없어요'}</span></div>;
+}
+
 export function OCard({ o, quick = true, list = false }) {
   const st = useApp();
   const nx = nextAct(o);
@@ -73,6 +79,7 @@ export function OCard({ o, quick = true, list = false }) {
           <b className="pr">{man(price || 0)}</b>
         </div>
         {un > 0 && last && !req && <div className="lastmsg"><span className="un">{un}</span><span>{evText(last, o).split('\n')[0]}</span></div>}
+        {req && <ReqMemo o={o} />}
         {quick && req && (
           <div className="acts3" onClick={(e) => e.stopPropagation()}>
             <button className="btn sm ghost" onClick={decline}>거절</button>

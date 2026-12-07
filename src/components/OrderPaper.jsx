@@ -38,6 +38,7 @@ export default function OrderPaper({ order, compact = false, zoom = false, sumLa
     full && !x.noText && ['글씨', `${fontOf(x.font).name}체 · ${textColorOf(x.textColor).name}`],
     full && deco.length > 0 && ['장식·추가', deco.join(', ')],
     (x.addons || []).length > 0 && ['추가 옵션', x.addons.map((id) => ADDONS.find((a) => a.id === id)?.name || (order.est?.lines || []).find((l) => l.id === id)?.label || id).join(', ')],
+    x.slices > 0 && ['조각 케이크', `${x.slices}조각 추가`],
     x.plateText && ['판 문구', `“${x.plateText}”`],
     ['픽업', x.date ? `${mdDate(x.date)} ${x.time || ''}` : '날짜 미정'],
     order.payMethod && ['결제 방법', `${PAY_NAME[order.payMethod] || order.payMethod}${order.paid ? ' · 입금 확인' : ''}`],

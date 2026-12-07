@@ -221,6 +221,15 @@ export function sendOwnerQuote(reqId, { price, msg, pickup }) {
   notify('c', 'status', `사장님 견적이 도착했어요 · ${st.shop.name}`, `${won(price)}${msg ? ' · ' + msg.slice(0, 30) : ''}`, `/c/quote/${reqId}`);
 }
 
+// 12/07: 사장님이 견적 요청을 거절 (손님 '받은 견적'에 거절 이유와 함께 뜬다)
+export function declineOwnerQuote(reqId, reason) {
+  const st = getState();
+  const sid = st.shop?.id;
+  if (!sid) return;
+  setState((s) => ({ ...s, quoteReqs: s.quoteReqs.map((r) => (r.id !== reqId ? r : { ...r, shops: r.shops.map((q) => (q.id !== sid ? q : { ...q, kind: 'owner', state: 'declined', decline: reason || '이번에는 만들기 어려워요', sentAt: new Date().toISOString() })) })) }));
+  notify('c', 'status', `${st.shop.name} 사장님이 견적을 거절했어요`, reason || '', `/c/quote/${reqId}`);
+}
+
 // 체험: 입점 전 가게 사장님이 되어 이 견적 요청에 직접 답해 보기 (주문 체험과 같은 방식 · 이 기기에서만)
 export function tryOwnerQuote(reqId, shopId) {
   const st = getState();

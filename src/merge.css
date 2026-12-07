@@ -175,3 +175,11 @@
 .slicerow{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--surf,#fff);border:1px solid rgba(0,0,0,.06)}
 .slicerow small{display:block;font-size:12px;color:#8a7f86;margin-top:2px}
 
+
+/* 12/07 견적 요청 · 요청사항 */
+.reqmemo{display:flex;gap:8px;align-items:flex-start;margin:8px 0 2px;padding:9px 12px;border-radius:12px;background:var(--acc-bg,#fff4f7);font-size:13px;line-height:1.45}
+.reqmemo b{flex:none;color:var(--acc-ink,#b23a62);font-size:12px;padding-top:1px}
+.oq-memo{display:block;font-size:12px;color:#6d6268;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oq-req{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--acc-bg,#fff4f7)}
+.oq-req b{font-size:13px;color:var(--acc-ink,#b23a62)}.oq-req p{margin:4px 0 0;font-size:14px;line-height:1.5}
+
