@@ -29,6 +29,7 @@ const orderRoom = () => import('./screens/OrderRoom.jsx');
 const ask = () => import('./screens/Ask.jsx');
 const quote = () => import('./screens/customer/Quote.jsx');
 const ownerQuote = () => import('./screens/owner/OwnerQuote.jsx');
+const OwnerPlan = lazy(() => import('./screens/owner/Plan.jsx'));
 const CustomerHome = lazy(home);
 const StoreDetail = lazy(storeScr);
 const OrderForm = lazy(order);
@@ -78,7 +79,7 @@ const ROUTES = [
   ['/c/quote/new', QuoteNew], ['/c/quote/:id/:shop', QuoteShop], ['/c/quote/:id', QuoteResults], ['/o/quotes', OwnerQuotes], ['/o/quote/:id', OwnerQuoteReply],
   ['/c/ai/:id', AskAI], ['/c/ask/:id', AskRoomC], ['/o/ask/:id', AskRoomO],
   ['/store/:id', StoreDetail], ['/order/:id', OrderForm], ['/done/:id', OrderDone],
-  ['/o', OwnerHome], ['/o/orders', OwnerOrders], ['/o/import', OwnerOrders], ['/o/order/:id', OwnerOrderDetail], ['/o/shop', OwnerShop], ['/o/shop/:sec', ShopEdit], ['/o/sales', Sales], ['/o/setup', Setup],
+  ['/o', OwnerHome], ['/o/orders', OwnerOrders], ['/o/import', OwnerOrders], ['/o/order/:id', OwnerOrderDetail], ['/o/shop', OwnerShop], ['/o/shop/:sec', ShopEdit], ['/o/sales', Sales], ['/o/setup', Setup], ['/o/plan', OwnerPlan],
   ['/settings', Settings], ['/about', About], ['/s/:code', SharedOrder], ['/g/:code', GiftView], ['/j/:code', JoinShop], ['/insight', Insight], ['/privacy', Privacy], ['/terms', Terms],
 ];
 

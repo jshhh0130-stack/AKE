@@ -230,3 +230,28 @@
 .exm{max-width:86%;padding:8px 11px;border-radius:14px;background:#fff;border:1px solid rgba(0,0,0,.06);font-size:13px;line-height:1.45;white-space:pre-line}
 .exm.me{align-self:flex-end;background:var(--acc-bg,#fff1f5)}
 .exm small{display:block;font-size:10.5px;color:#8a7f86;margin-bottom:2px}
+/* 12/07 요금 안내 */
+.planbtn{margin:12px 0 4px}
+.pl-hero{padding:18px;border-radius:20px;background:linear-gradient(135deg,var(--acc-bg,#eef5e6),#fff);border:1px solid rgba(0,0,0,.05)}
+.pl-hero b{display:block;font-size:20px;margin-top:8px}
+.pl-hero p{margin:4px 0 10px;font-size:13.5px;color:#5d5358}
+.pl-hero strong{color:var(--acc-ink,#4d7a2e)}
+.pl-badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--rose,#6aa046);color:#fff}
+.pl-bar{height:8px;border-radius:4px;background:rgba(0,0,0,.07);overflow:hidden}
+.pl-bar i{display:block;height:100%;background:var(--rose,#6aa046);border-radius:4px}
+.pl-price{margin:14px 0 2px;text-align:center}
+.pl-price b{font-size:30px;letter-spacing:-.5px}
+.pl-price span{font-size:14px;color:#8a7f86}
+.pl-sub{text-align:center;font-size:13px;color:#5d5358}
+.pl-feat{list-style:none;padding:0;margin:14px 0;display:flex;flex-direction:column;gap:7px;font-size:13.5px}
+.pl-feat li{display:flex;gap:8px;align-items:center}
+.pl-feat svg{color:var(--rose,#6aa046);flex:none}
+.pl-idea b{font-size:14.5px}
+.pl-idea p{margin:6px 0;font-size:13px;line-height:1.5;color:#5d5358}
+.pl-rows{display:flex;gap:8px;margin:8px 0}
+.pl-rows>div{flex:1;padding:10px;border-radius:12px;background:rgba(0,0,0,.035);text-align:center}
+.pl-rows span{display:block;font-size:12px;color:#8a7f86}
+.pl-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed rgba(0,0,0,.08)}
+.pl-opt .k{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--acc-bg,#eef5e6);color:var(--acc-ink,#4d7a2e)}
+.pl-opt b{display:block;font-size:13.5px}
+.pl-opt small{display:block;font-size:12px;color:#8a7f86;margin-top:2px}
