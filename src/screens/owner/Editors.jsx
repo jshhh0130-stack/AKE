@@ -11,7 +11,7 @@ import { searchPlace, getGPS, reverseLabel } from '../../lib/geo.js';
 import { aiReadMenu, ruleReadMenu, aiWriteIntro, ruleIntro } from '../../lib/ai.js';
 import { loadImage, toDataURL } from '../../lib/image.js';
 import { placePhotos, cakePhotos } from '../../lib/shopPhotos.js';
-import { DOW, won } from '../../lib/util.js';
+import { DOW } from '../../lib/util.js';
 import { TEXT_POS, DEFAULT_TEXT_POS, ADDONS, sizesOf, PARKING } from '../../lib/shopMenu.js';
 import { STYLES, SIZES, SHAPES, DESIGNS, FLAVORS, RICE_FLAVORS, TOPPINGS, EXTRAS, BENCH, CREAMS, FONTS, TEXT_COLORS, NOTICE_PRESETS, THEMES, QUICK_TEXTS } from '../../data/catalog.js';
 

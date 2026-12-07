@@ -176,7 +176,7 @@ const wonOf = (s) => {
 export function ruleReadMenu(text) {
   const r = { mini: 0, h1: 0, h2: 0, h3: 0, heart: 0, square: 0, addons: [], notes: '' };
   for (const raw of String(text || '').split(/\n|·|\/|,(?!\d{3})/)) {
-    const line = raw.replace(/[-*•▶︎☑✔️]/g, ' ').trim();
+    const line = raw.replace(/[-*•▶☑✔︎️]/g, ' ').trim();
     if (!line || /계좌|입금|은행|010-?\d/.test(line)) continue;
     const p = wonOf(line.replace(/^\s*[1-3]\s*호/, '').replace(/\d+\s*cm/i, ''));
     if (!p) continue;
@@ -191,6 +191,50 @@ export function ruleReadMenu(text) {
       if (name.length >= 1) r.addons.push({ name, price: p });
     }
   }
+  return r;
+}
+
+// 3-2) 12/07: 사장님이 말로 적은 수정 요청 → 주문서에서 바꿀 칸 (빈 값/0 = 그대로)
+const CHANGE_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['date', 'time', 'size', 'text', 'plateText', 'flavor', 'cream', 'request', 'price', 'msg'],
+  properties: {
+    date: { type: 'string', description: 'YYYY-MM-DD 또는 빈 값' }, time: { type: 'string', description: 'HH:MM (24시간) 또는 빈 값' },
+    size: { type: 'string', enum: ['', ...ids(SIZES)] }, text: { type: 'string' }, plateText: { type: 'string' },
+    flavor: { type: 'string', enum: ['', ...ids(FLAVORS), ...ids(RICE_FLAVORS)] }, cream: { type: 'string', enum: ['', ...ids(CREAMS)] },
+    request: { type: 'string', description: '주문서 메모에 덧붙일 제작 메모 (없으면 빈 값)' },
+    price: { type: 'integer', description: '바뀐 최종 금액(원). 말이 없으면 0' },
+    msg: { type: 'string', description: '손님에게 보낼 짧고 친절한 존댓말 한두 문장' },
+  },
+};
+export async function aiChangeOrder(key, o, words, price) {
+  return askClaude({
+    key, effort: 'low', schema: CHANGE_SCHEMA,
+    system: `케이크 가게 사장님이 주문서를 어떻게 고칠지 말로 적었어. 지금 주문서와 비교해 바꿀 칸만 채우고 나머지는 빈 값(가격은 0)으로 둬. 오늘은 ${ymd(today())}. 사이즈 id: ${SIZES.map((z) => `${z.id}=${z.name}`).join(', ')}. 맛 id: ${[...FLAVORS, ...RICE_FLAVORS].map((f) => `${f.id}=${f.name}`).join(', ')}. 크림 id: ${CREAMS.map((c) => `${c.id}=${c.name}`).join(', ')}.`,
+    content: [{ type: 'text', text: `지금 주문서: 픽업 ${o.date} ${o.time} · 사이즈 ${o.size} · 맛 ${o.flavor} · 크림 ${o.cream} · 문구 "${o.noText ? '' : o.text || ''}" · 판 문구 "${o.plateText || ''}" · 메모 "${o.request || ''}" · 금액 ${price || 0}원\n\n사장님이 적은 수정 내용: ${words}` }],
+  });
+}
+// 키 없이: 날짜 · 시간 · 사이즈 · 문구 · 금액 정도만 읽는다
+export function ruleChangeOrder(o, words) {
+  const t = String(words || '');
+  const r = { date: '', time: '', size: '', text: '', plateText: '', flavor: '', cream: '', request: '', price: 0, msg: '' };
+  const y = (o.date || ymd(today())).slice(0, 4);
+  const p2 = (n) => String(n).padStart(2, '0');
+  let m;
+  if ((m = t.match(/(\d{1,2})\s*[/월.]\s*(\d{1,2})\s*일?/))) r.date = `${y}-${p2(m[1])}-${p2(m[2])}`;
+  else if (/내일/.test(t)) r.date = ymd(addDays(today(), 1));
+  else if ((m = t.match(/(\d{1,2})\s*일/)) && !/\d\s*일\s*전/.test(t)) r.date = `${(o.date || ymd(today())).slice(0, 7)}-${p2(m[1])}`;
+  if ((m = t.match(/(\d{1,2}):(\d{2})/))) r.time = `${p2(m[1])}:${m[2]}`;
+  else if ((m = t.match(/(오전|오후|아침|저녁)?\s*(\d{1,2})\s*시\s*(반|(\d{1,2})\s*분)?/))) {
+    let h = +m[2]; if (/오후|저녁/.test(m[1] || '') && h < 12) h += 12; else if (!m[1] && h >= 1 && h <= 8) h += 12;
+    r.time = `${p2(h)}:${m[3] === '반' ? '30' : p2(m[4] || 0)}`;
+  }
+  if (/도시락|미니/.test(t)) r.size = 'mini'; else if ((m = t.match(/([1-3])\s*호/))) r.size = 'h' + m[1];
+  if ((m = t.match(/판\s*문구[를은는]?\s*[“"'‘]([^”"'’]+)[”"'’]/))) r.plateText = m[1];
+  if ((m = t.match(/(?:^|[^판]\s*)문구[를은는]?\s*[“"'‘]([^”"'’]+)[”"'’]/))) r.text = m[1];
+  if ((m = t.match(/(\d{1,3}(?:,\d{3})+|\d{4,7})\s*원/))) r.price = +m[1].replace(/,/g, '');
+  else if ((m = t.match(/(\d+(?:\.\d+)?)\s*만\s*원?/))) r.price = Math.round(+m[1] * 10000);
+  r.msg = t.trim().slice(0, 120);
   return r;
 }
 

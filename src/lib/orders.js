@@ -57,9 +57,14 @@ export function applyEvent(o, ev) {
     case 'change':
       n.changeFrom = o.status === 'change' ? o.changeFrom || 'requested' : o.status;
       n.status = 'change'; n.proposedPrice = ev.price ?? null; n.proposedEst = ev.est || null; n.proposedPatch = ev.patch || null; n.proposedBy = ev.by || 'o'; n.changeRound = (o.changeRound || 0) + 1;
+      n.custOk = false; n.redo = null;
       break;
+    // 12/07 수정 흐름: 사장님이 고친 주문서 → 손님 '확인했어요'(cok) → 사장님 최종 승인(accept) / 손님 '다시 고쳐 주세요'(cfix) → 사장님이 다시 고침
+    case 'cok': if (o.status === 'change') { n.custOk = true; n.redo = null; } break;
+    case 'cfix': if (o.status === 'change') { n.custOk = false; n.redo = ev.msg || '다시 고쳐 주세요'; } break;
     case 'decline': n.status = 'declined'; break;
     case 'accept': { // 상대가 보낸 마지막 안을 확정 → 주문 내용·금액이 그대로 바뀐다
+      n.custOk = false; n.redo = null; n.finalAt = ev.at;
       const from = o.changeFrom || 'requested';
       n.status = ['requested', 'change', 'external'].includes(from) ? 'confirmed' : from;
       n.finalPrice = n.proposedPrice ?? (n.proposedEst && !n.finalPrice ? n.proposedEst.lo : null) ?? n.finalPrice ?? n.est?.lo ?? null; n.proposedPrice = null;
@@ -96,7 +101,9 @@ export function evText(ev, o) {
     case 'approve': return ev.msg || `주문되었습니다 · 최종 ${p(ev.price)}`;
     case 'change': return `${ev.by === 'c' ? '손님이 주문서 수정을 요청했어요. 확인해 주세요' : '사장님이 주문서를 고쳤어요. 확인해 주세요'}${ev.msg ? `\n“${ev.msg}”` : ''}${ev.changes?.length ? `\n바뀌는 점: ${ev.changes.map((c) => `${c.k} ${c.from} → ${c.to}`).join(', ')}` : ''}${ev.price != null ? `\n최종 금액 ${p(ev.price)}` : ''}`;
     case 'decline': return ev.msg || '죄송해요, 이번 주문은 어려워요.';
-    case 'accept': return ev.by === 'o' ? '사장님이 고친 주문서로 확정했어요' : '고친 주문서로 확정했어요';
+    case 'accept': return ev.final ? '사장님이 최종 승인했어요 · 고친 주문서로 확정됐어요' : ev.by === 'o' ? '사장님이 고친 주문서로 확정했어요' : '고친 주문서로 확정했어요';
+    case 'cok': return '고친 주문서 확인했어요. 이대로 해 주세요';
+    case 'cfix': return `이 주문서로는 아직 아니에요. 다시 고쳐 주세요${ev.msg ? `\n“${ev.msg}”` : ''}`;
     case 'paymethod': return ev.method === 'card' ? '픽업할 때 카드로 결제할게요' : ev.sent ? '현금 이체로 입금했어요' : '현금 이체로 낼게요';
     case 'payok': return o?.payMethod === 'card' ? '제작을 시작할게요 (결제는 픽업 때 카드로)' : '입금이 확인됐어요. 제작을 시작할게요';
     case 'revise': return `주문 내용을 바꾸고 싶어요${ev.summary ? ` — ${ev.summary}` : ''}${ev.msg ? `\n${ev.msg}` : ''}`;
@@ -117,7 +124,7 @@ export function evText(ev, o) {
 export const isSystemish = (ev) => ['auto', 'advance', 'paid', 'request', 'cancel', 'review', 'accept', 'proofok', 'kakao', 'paymethod', 'payok', 'ledit'].includes(ev.t);
 const NOTI = { // 이벤트 → [알림 종류, 제목]
   request: ['status', '새 주문 요청'], auto: ['status', '주문 자동 확정'], approve: ['status', '주문되었습니다'], change: ['status', '사장님 수정 제안'], decline: ['status', '주문이 어렵대요'],
-  accept: ['status', '손님이 제안을 수락했어요'], revise: ['status', '손님이 주문 수정을 요청했어요'], proof: ['proof', '시안이 도착했어요'], proofok: ['proof', '손님이 시안을 승인했어요'], prooffix: ['proof', '손님이 시안 수정을 요청했어요'],
+  accept: ['status', '손님이 제안을 수락했어요'], cok: ['status', '손님이 고친 주문서를 확인했어요 · 최종 승인해 주세요'], cfix: ['status', '손님이 다시 고쳐 달래요'], revise: ['status', '손님이 주문 수정을 요청했어요'], proof: ['proof', '시안이 도착했어요'], proofok: ['proof', '손님이 시안을 승인했어요'], prooffix: ['proof', '손님이 시안 수정을 요청했어요'],
   advance: ['status', '주문 진행 소식'], paid: ['status', '입금 확인'], cancel: ['status', '손님이 주문을 취소했어요'], review: ['status', '새 후기'], msg: ['chat', '새 메시지'], img: ['chat', '사진이 도착했어요'],
 };
 const ADV = { making: '제작을 시작할게요', ready: '케이크가 다 됐어요', done: '픽업 완료 · 맛있게 드세요' };
@@ -130,6 +137,7 @@ export function notiOf(ev, role, o) {
     return ['status', ev.t === 'accept' ? `${who}이 고친 주문서로 확정했어요` : '주문이 확정됐어요'];
   }
   if (ev.t === 'change') return ['status', ev.by === 'c' ? '손님이 주문서 수정을 요청했어요. 확인해 주세요' : '사장님이 주문서를 고쳤어요. 확인해 주세요'];
+  if (ev.t === 'cok') return ['status', `${who}이 고친 주문서를 확인했어요 · 최종 승인해 주세요`];
   if (ev.t === 'paymethod') return ['status', ev.method === 'card' ? `${who}이 카드(픽업 때)를 골랐어요` : ev.sent ? `${who}이 입금했대요` : `${who}이 현금 이체를 골랐어요`];
   if (ev.t === 'payok') return ['status', o?.payMethod === 'card' ? '제작을 시작할게요' : '입금이 확인됐어요. 제작을 시작할게요'];
   if (ev.t === 'advance' && ev.to === 'ready') return ['status', `케이크가 다 됐어요${o?.o?.time ? `. ${o.o.time}에 오세요` : ''}`];
