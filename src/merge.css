@@ -188,7 +188,8 @@
 .aichg{padding:12px;border-radius:14px;background:var(--acc-bg,#fff4f7);margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
 .aichg b{font-size:14px}
 .cc-wait{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.04);font-size:13px;font-weight:600}
-.room .finalpin{position:sticky;top:-2px;z-index:6;margin:10px 0 4px;padding:10px 12px;border-radius:16px;background:#fff;border:1.5px solid var(--rose,#e88aa6);box-shadow:0 6px 16px rgba(0,0,0,.08)}
+.room .finalpin{position:sticky;top:-2px;z-index:6}
+.finalpin{margin:10px 0 4px;padding:10px 12px;border-radius:16px;background:#fff;border:1.5px solid var(--rose,#e88aa6);box-shadow:0 6px 16px rgba(0,0,0,.08)}
 .finalpin.ok{border-color:#59b38a}
 .fp-h{display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:6px}
 .fp-h b{flex:1}
@@ -222,3 +223,10 @@
 .calitem{border-left:4px solid transparent;border-radius:16px;margin-bottom:8px}
 .calitem.k-n{border-left-color:#f09a3e}.calitem.k-g{border-left-color:var(--rose,#e2577f)}.calitem.k-f{border-left-color:#b9b0b4}
 .calitem>.ocard{margin-bottom:0}
+
+/* 12/07 손님 예시 주문서 */
+.exbtn{margin-bottom:10px}
+.exthread{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.exm{max-width:86%;padding:8px 11px;border-radius:14px;background:#fff;border:1px solid rgba(0,0,0,.06);font-size:13px;line-height:1.45;white-space:pre-line}
+.exm.me{align-self:flex-end;background:var(--acc-bg,#fff1f5)}
+.exm small{display:block;font-size:10.5px;color:#8a7f86;margin-bottom:2px}

@@ -12,9 +12,9 @@ import { getStores, mapLinks, shopToStore } from '../../lib/stores.js';
 import { kakaoKeyOf } from '../../lib/kakao.js';
 import OrderThumb from '../../components/OrderThumb.jsx';
 import { DoneRing } from '../../components/HandDrawn.jsx';
-import { needsPay, Steps, reorder } from '../OrderRoom.jsx';
+import { needsPay, Steps, reorder, FinalPin } from '../OrderRoom.jsx';
 import OrderPaper from '../../components/OrderPaper.jsx';
-import { STATUS, ACTIVE, LIVE, unreadOf, evText, applyEvent, mkEvent } from '../../lib/orders.js';
+import { STATUS, ACTIVE, LIVE, unreadOf, evText, applyEvent, mkEvent, makeSampleOrders } from '../../lib/orders.js';
 import { estimate, ruleCheck } from '../../lib/price.js';
 import { orderLink, giftLink } from '../../lib/share.js';
 import { orderView, orderText } from '../../lib/ordertext.js';
@@ -109,8 +109,50 @@ export function OrderDone({ params }) {
   );
 }
 
+// 12/07: 손님용 예시 주문서 — 주문이 어떻게 오가는지 완성된 주문서로 미리 보기 (이 기기에 저장하지 않는다)
+const EX_TABS = [['requested', '보낸 주문서'], ['change', '사장님이 고친 주문서'], ['making', '확정·제작 중'], ['done', '픽업 완료']];
+function SampleOrders({ open, onClose }) {
+  const st = useApp();
+  const [k, setK] = useState('requested');
+  const list = useMemo(() => {
+    if (!open) return [];
+    const s = getStores(st).find((x) => x.no != null && x.lat) || getStores(st)[0];
+    if (!s) return [];
+    try { return makeSampleOrders(fromSeed(s)); } catch { return []; }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickOf = (key) => {
+    const c = list.filter((o) => o.status === key);
+    if (key === 'requested') return c.sort((a, b) => (b.o.request || '').length - (a.o.request || '').length)[0];
+    if (key === 'change') return c.find((o) => o.redo) || c[0];
+    if (key === 'done') return c.find((o) => o.review) || c[0];
+    return c[0];
+  };
+  const o = pickOf(k);
+  return (
+    <Portal><Sheet open={open} onClose={onClose} title="예시 주문서 받아 보기">
+      <div className="small muted" style={{ marginBottom: 8 }}>실제 주문이 아닌 예시예요. 주문서가 어떻게 오가는지 단계별로 볼 수 있어요.</div>
+      <div className="chips wrap" style={{ marginBottom: 10 }}>{EX_TABS.map(([id, l]) => <button key={id} className={`chip sm ${k === id ? 'on' : ''}`} onClick={() => setK(id)}>{l}</button>)}</div>
+      {!o ? <Empty icon="receipt">예시를 만들지 못했어요.</Empty> : (<>
+        <FinalPin order={o} />
+        {o.status === 'change' ? (() => {
+          const ev = [...(o.ev || [])].reverse().find((e) => e.t === 'change');
+          return (<>
+            <div className="xs muted" style={{ margin: '10px 0 6px' }}>사장님이 고친 주문서예요. 노란색 칸이 바뀐 곳이에요. 손님은 [확인했어요] 또는 [다시 고쳐 주세요]를 눌러요.</div>
+            <OrderPaper order={{ ...o, sample: true, o: { ...o.o, ...(o.proposedPatch || {}) }, finalPrice: o.proposedPrice ?? null }} changes={ev?.changes || []} sumLabel="사장님이 정한 금액" />
+          </>);
+        })() : <div style={{ marginTop: 10 }}><OrderPaper order={{ ...o, sample: true }} /></div>}
+        <div className="exthread">
+          <b className="small">주고받은 말</b>
+          {(o.ev || []).filter((e) => !['img', 'ledit'].includes(e.t)).slice(-5).map((e) => <div key={e.id} className={`exm ${e.by === 'c' ? 'me' : ''}`}><small>{e.by === 'c' ? '나' : e.by === 'o' ? '사장님' : '알림'}</small><span>{evText(e, o)}</span></div>)}
+        </div>
+      </>)}
+    </Sheet></Portal>
+  );
+}
+
 export function MyOrders({ path = '' }) {
   const st = useApp();
+  const [ex, setEx] = useState(false);
   const [tab, setTab] = useState(() => (queryOf(path).get('made') === '1' ? 'made' : 'now'));
   const stores = getStores(st);
   const mine = st.orders.filter((o) => o.mine).sort((a, b) => (b.ev?.[b.ev.length - 1]?.at || b.createdAt).localeCompare(a.ev?.[a.ev.length - 1]?.at || a.createdAt));
@@ -124,6 +166,13 @@ export function MyOrders({ path = '' }) {
       <div className="apphdr"><HomeButton /><h1>마이 케이크</h1></div>
       <div className="utabs"><button className={tab === 'now' ? 'on' : ''} onClick={() => setTab('now')}>진행 중</button><button className={tab === 'past' ? 'on' : ''} onClick={() => setTab('past')}>지난 주문</button><button className={tab === 'made' ? 'on' : ''} onClick={() => setTab('made')}>만든 사진</button></div>
       {tab === 'made' ? <div className="scroll with-tab"><MadeCakes /></div> : <div className="scroll pad with-tab gingham">
+        {tab === 'now' && (
+          <button className="kpastebtn exbtn" onClick={() => setEx(true)}>
+            <span className="ic"><Icon n="receipt" /></span>
+            <span className="grow"><b>예시 주문서 받아 보기</b><small>보낸 주문서 → 사장님 수정 → 확정 → 픽업까지 완성된 예시</small></span>
+            <Icon n="right" size="sm" />
+          </button>
+        )}
         {qreqs.map((r) => {
           const got = r.shops.filter((q) => q.state === 'arrived');
           const wait = r.shops.filter((q) => q.state === 'wait').length;
@@ -172,6 +221,7 @@ export function MyOrders({ path = '' }) {
           );
         })}
       </div>}
+      <SampleOrders open={ex} onClose={() => setEx(false)} />
       <CustomerTabBar current="/c/orders" />
     </div>
   );
