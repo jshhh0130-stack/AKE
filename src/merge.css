@@ -150,3 +150,23 @@
 .mk-memo { display: block; margin: 12px 0 0; }
 .mk-memo > span { display: flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 700; color: var(--ink2); margin-bottom: 6px; }
 .hub-pics button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── 12/07 AI 만들기: AI로 가게 찾기 상자 · 눌러서 펼치는 옵션 줄 ── */
+.mk-find { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding: 14px 16px; border-radius: 18px; background: var(--acc-bg); }
+.mk-find b { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--acc-ink); }
+.mk-find small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink2); }
+.mk-find .btns { display: flex; gap: 8px; }
+.mk-find .btns .btn { flex: 1; background: #fff; color: var(--acc-ink); }
+.mk-dd { border-radius: 18px; background: #fff; border: 1px solid var(--line2); overflow: hidden; }
+.mk-ddrow + .mk-ddrow { border-top: 1px solid var(--line); }
+.mk-ddh { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 16px; text-align: left; font-size: 15px; font-weight: 700; }
+.mk-ddh b { display: inline-flex; align-items: center; gap: 6px; max-width: 55%; font-size: 14px; font-weight: 600; color: var(--acc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-ddh .ico { color: var(--mute); flex: none; }
+.mk-ddrow.on .mk-ddh { background: var(--pink50, #FDF6F7); }
+.mk-ddb { padding: 4px 14px 14px; background: var(--pink50, #FDF6F7); }
+.mk-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); flex: none; }
+.mk-pal { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.mk-pal input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.mk-sw .mk-pal { min-height: 36px; padding: 0 12px 0 6px; border-radius: 999px; background: #fff; border: 1px solid var(--line2); font-size: 13.5px; font-weight: 600; }
+.mk-sw .mk-pal i { width: 22px; height: 22px; border-radius: 50%; display: block; }
+.mk-sw .mk-pal.on { border-color: var(--acc-ink); color: var(--acc-ink); }

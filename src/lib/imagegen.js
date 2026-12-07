@@ -410,7 +410,8 @@ const spellOut = (s) => [...s].filter((c) => c !== ' ').join(' ');
 export function cakePrompt(cat, { text = '', request = '', hasImage = false, opts = {}, refCount = 0 } = {}) {
   const o = { ...MAKE_DEFAULT, ...opts };
   const t = text.trim(), rq = request.trim();
-  const ink = INK_EN[o.textColor] || INK_EN.choco;
+  // 12/07: 글씨 색은 팔레트에서 직접 고를 수 있다 (textHex) — 고른 색을 그대로 알려 준다
+  const ink = /^#[0-9a-f]{6}$/i.test(o.textHex || '') ? `the exact color ${o.textHex} (close to ${INK_EN[o.textColor] || 'the chosen color'})` : INK_EN[o.textColor] || INK_EN.choco;
   const layout = cat.id === 'letter' && o.layout === 'below' ? 'center' : o.layout;
   // 12/06: 주문서와 같은 문구 위치 칩 — 자리를 안 골랐으면 문구 케이크는 가운데, 그림 케이크는 그림 아래
   const posOn = !!o.textPos;

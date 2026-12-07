@@ -6,7 +6,8 @@ import { TEXT_POS, TEXT_SPOT, TEXT_SIZE, TEXT_SHAPE, PLATE_SIDE, textPosLine } f
 
 const won1k = (a) => (a ? ` +${a % 1000 ? (a / 1000).toFixed(1) : a / 1000}천` : '');
 
-export default function TextPos({ value = {}, onChange, list = null, showPrice = true }) {
+// simple: AI 만들기용 — 글자 크기·모양 줄은 빼고 자리(판이면 판의 위·아래)만
+export default function TextPos({ value = {}, onChange, list = null, showPrice = true, simple = false }) {
   const opts = list || TEXT_POS.filter((p) => p.def != null).map((p) => ({ ...p, add: 0 }));
   const [open, setOpen] = useState(!!(value.textSpot || value.textSize || value.textShape || value.plateSide));
   const cur = opts.some((p) => p.id === value.textPos) ? value.textPos : opts[0]?.id;
@@ -28,9 +29,9 @@ export default function TextPos({ value = {}, onChange, list = null, showPrice =
       {open && (
         <div className="tp-detail fadeup">
           {cur === 'plate' && row('판', PLATE_SIDE, 'plateSide', 'down')}
-          {row('자리', TEXT_SPOT, 'textSpot', null)}
-          {row('글자 크기', TEXT_SIZE, 'textSize', 'm')}
-          {row('모양', TEXT_SHAPE, 'textShape', 'line')}
+          {!(simple && cur === 'plate') && row('자리', TEXT_SPOT, 'textSpot', null)}
+          {!simple && row('글자 크기', TEXT_SIZE, 'textSize', 'm')}
+          {!simple && row('모양', TEXT_SHAPE, 'textShape', 'line')}
           {line && <div className="tp-line">주문서에 이렇게 적혀요 · <b>{line}</b></div>}
         </div>
       )}

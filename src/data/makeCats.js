@@ -70,4 +70,7 @@ export const MAKE_CATS = [
     cake: '', styles: ['lettering'], design: 'simple',
   },
 ];
-export const makeCatOf = (id) => MAKE_CATS.find((c) => c.id === id);
+// 12/07: 카드 사진은 수원 가게들의 실제 케이크 사진(public/shops/번호/n.jpg) — 가게번호-사진번호
+const REAL = { letter: '17-2', pet: '61-7', person: '4-9', emoji: '9-11', character: '12-6', logo: '4-6', photo: '101-1', flower: '5-6', shape: '49-6', remake: '27-1' };
+for (const c of MAKE_CATS) if (REAL[c.id]) { const [no, n] = REAL[c.id].split('-'); c.real = `shops/${no}/${n}.jpg`; c.realNo = +no; }
+export const makeCatOf =(id) => MAKE_CATS.find((c) => c.id === id);

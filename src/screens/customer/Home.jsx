@@ -185,7 +185,8 @@ export default function CustomerHome() {
     return () => clearTimeout(t);
   }, []);
   // 'AI 찾기'를 누르면 창만 연다 (12/06: 처음 누를 때 뜨던 AI 안내는 지움)
-  const openFind = () => setFindOpen('all');
+  // 12/07: AI 찾기는 AI 만들기 안으로 합쳤다 — 지도에서 누르면 만들기 화면의 'AI로 가게 찾기'가 열린다
+  const openFind = (focus = 'all') => nav(`/c/make?find=${focus}`);
   // 튜토리얼이 'AI 찾기' 창을 열고 닫을 때
   useEffect(() => { const f = (e) => setFindOpen(e.detail ? 'all' : false); window.addEventListener('ake-find', f); return () => window.removeEventListener('ake-find', f); }, []);
   const gKey = mapBad === 'google' ? '' : st.settings.googleKey;
@@ -313,7 +314,7 @@ export default function CustomerHome() {
               <Icon n="search" />
               <span className="q">{bySearch ? find.text : '가게·동네 검색'}</span>
               {bySearch && <span className="x" role="button" aria-label="검색 지우기" onClick={(e) => { e.stopPropagation(); clearFind(); toast('검색을 지웠어요'); }}><Icon n="close" size="sm" /></span>}
-              {!bySearch && <span className="cam2" role="button" aria-label="사진으로 찾기" onClick={(e) => { e.stopPropagation(); setFindOpen('photo'); }}><Icon n="camera" /></span>}
+              {!bySearch && <span className="cam2" role="button" aria-label="사진으로 찾기" onClick={(e) => { e.stopPropagation(); openFind('photo'); }}><Icon n="camera" /></span>}
               <span className={`aibtn ${byAI ? 'on' : ''}`} data-coach="find" role="button" aria-label="AI로 케이크 가게 찾기" onClick={(e) => { e.stopPropagation(); openFind(); }}>
                 {byAI && find.photo?.thumb ? <img loading="lazy" decoding="async" src={find.photo.thumb} alt="" /> : <Icon n="sparkle" size="sm" />}{byAI ? `AI 조건 ${nFind || 1}` : 'AI 찾기'}
                 {byAI && <i role="button" aria-label="조건 지우기" onClick={(e) => { e.stopPropagation(); clearFind(); toast('찾기 조건을 지웠어요'); }}><Icon n="close" size="sm" /></i>}
@@ -561,7 +562,7 @@ function SearchView({ stores, onClose, openPhoto }) {
 // AI로 케이크 가게 찾기 (깔끔하게): 말로 찾기 · 사진으로 찾기 · AI로 원하는 케이크 이미지 만들기
 // 열 때마다 아무것도 안 눌린 빈 상태에서 시작한다.
 const EMPTY_FIND = { text: '', styles: [], budget: null, gu: null, sameDay: false, appOnly: false, photo: null };
-export function FindSheet({ open, onClose, stores, focus }) {
+export function FindSheet({ open, onClose, stores, focus, inMake = false }) {
   const st = useApp();
   const [f, setF] = useState(EMPTY_FIND);
   const [place, setPlace] = useState(null);
@@ -624,6 +625,7 @@ export function FindSheet({ open, onClose, stores, focus }) {
     const next = { ...f, text: f.text.trim(), q: '', at: Date.now(), src: 'ai' };
     setState((s) => ({ ...s, find: findCount(next) || next.text ? next : null, ...(place ? { loc: { ...place, src: 'find' }, radius: Math.min(s.radius, 3) } : {}) }));
     onClose();
+    if (inMake) setTimeout(() => nav('/c'), 250); // 만들기 화면에서 찾았으면 지도로 가서 보여 준다
     toast(count ? `조건에 맞는 가게 ${count}곳을 찾았어요` : near ? `딱 맞는 곳은 없지만 비슷한 가게 ${near}곳을 보여 드려요` : '맞는 가게가 없어요. 조건을 줄여 보세요');
   };
   const reset = () => { setF(EMPTY_FIND); setPlace(null); setAiNote(''); };
@@ -652,11 +654,11 @@ export function FindSheet({ open, onClose, stores, focus }) {
       ) : (
         <div className="btns"><PhotoPick onPick={onPick} className="btn sec"><Icon n="image" size="sm" /> 앨범에서 고르기</PhotoPick><PhotoPick onPick={onPick} capture className="btn line"><Icon n="camera" size="sm" /> 사진 찍기</PhotoPick></div>
       )}
-      <button className="aimake" onClick={() => { onClose(); setTimeout(() => nav('/c/make'), 250); }}>
+      {!inMake && <button className="aimake" onClick={() => { onClose(); setTimeout(() => nav('/c/make'), 250); }}>
         <span className="ic"><Icon n="sparkle" /></span>
         <span className="grow"><b>AI로 원하는 케이크 이미지 만들기</b><small>사진·문구를 넣으면 실사 케이크로 만들고, 만들 수 있는 가게까지 찾아 줘요</small></span>
         <Icon n="right" size="sm" />
-      </button>
+      </button>}
     </Sheet>
   );
 }

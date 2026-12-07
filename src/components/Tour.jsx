@@ -48,7 +48,7 @@ const MAIN = [
     enter: () => goto('/c') },
   { n: 3, sel: '.mchip.loc', pad: 4, radius: 18, title: '내 위치로 주변 가게 찾기', body: '여기를 누르면 내 위치(위치 허용)나 동네를 골라, 주변 케이크 가게를 다시 찾아요.',
     enter: () => goto('/c') },
-  { n: 4, sel: '[data-coach="find"]', pad: 4, title: 'AI 찾기', body: '원하는 케이크 사진을 넣거나 말로 찾고, 카테고리를 골라 AI로 케이크 이미지도 만들어요.', doneLabel: '시작하기',
+  { n: 4, sel: '[data-coach="find"]', pad: 4, title: 'AI 찾기', body: 'AI 만들기 화면에서 말이나 사진으로 가게를 찾고, 카테고리를 골라 AI로 케이크 이미지도 만들어요.', doneLabel: '시작하기',
     enter: () => goto('/c') },
 ];
 

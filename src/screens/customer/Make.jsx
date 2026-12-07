@@ -12,12 +12,12 @@ import { useApp, setState } from '../../lib/state.js';
 import { nav, navAfterSheet } from '../../lib/router.js';
 import { makeCakeImage, saveEdited, MAKE_DEFAULT, OCCASIONS, aiErrorText, cleanKey } from '../../lib/imagegen.js';
 import { TEXT_POS, textPosLine } from '../../lib/shopMenu.js';
-import { SHAPES, SIZES, CREAMS, TEXT_COLORS, TOPPINGS, creamOf, sizeOf, optName, textColorOf } from '../../data/catalog.js';
+import { CREAMS, TEXT_COLORS, creamOf, textColorOf } from '../../data/catalog.js';
 import { loadImage, toDataURL, BAD_PHOTO } from '../../lib/image.js';
 import { copyText } from '../../lib/util.js';
 import { getStores, rankStores } from '../../lib/stores.js';
 import { MAKE_CATS, makeCatOf } from '../../data/makeCats.js';
-import { StoreCard, usePlaces } from './Home.jsx';
+import { StoreCard, usePlaces, FindSheet } from './Home.jsx';
 import { CakeMotion } from '../../components/CakeMotion.jsx';
 import { CustomerTabBar } from '../../components/TabBar.jsx';
 import { HomeButton } from '../../components/Logo.jsx';
@@ -25,11 +25,32 @@ import { SHOP_PHOTO_GROUPS } from '../../lib/shopPhotos.js';
 import { won } from '../../lib/util.js';
 
 const BASE = import.meta.env.BASE_URL;
-const cardImg = (c) => (c.src ? `${BASE}${c.src}` : c.img ? `${BASE}gallery/s/${c.img}.webp` : c.ex ? `${BASE}examples/${c.ex}.jpeg` : null);
-const TEXT_MAX = 28, REQ_MAX = 100, PLATE_MAX = 24;
-const FONT_OPTS = [['jua', '동글동글 귀엽게'], ['pen', '손글씨'], ['gaegu', '삐뚤빼뚤'], ['gowun', '단정하게']];
-// 케이크 문구 위치 칩: 주문서(2-1)와 같은 칩 · 판 문구는 아래 칸이 따로 있어서 '판 위'는 뺀다
-const POS_LIST = TEXT_POS.filter((p) => p.def != null && p.id !== 'plate').map((p) => ({ ...p, add: 0 }));
+const cardImg = (c) => (c.real ? `${BASE}${c.real}` : c.src ?`${BASE}${c.src}` : c.img ? `${BASE}gallery/s/${c.img}.webp` : c.ex ? `${BASE}examples/${c.ex}.jpeg` : null);
+const TEXT_MAX = 28, REQ_MAX = 100;
+// 문구 위치 칩 (12/07): 케이크 윗면 · 옆면 · 판 문구 — 토퍼는 빼고, 아래 띠 자리에 '판 문구'(케이크 판 위)
+const POS_LIST = [
+  { ...TEXT_POS.find((p) => p.id === 'top'), add: 0 },
+  { ...TEXT_POS.find((p) => p.id === 'side'), add: 0 },
+  { ...TEXT_POS.find((p) => p.id === 'plate'), name: '판 문구', add: 0 },
+];
+// 팔레트로 고른 색과 가장 가까운 기본 글씨 색 (주문서·가게에는 이 이름으로 넘어간다)
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function nearestInk(hex) {
+  const a = rgb(hex);
+  return TEXT_COLORS.reduce((best, c) => { const b = rgb(c.hex); const d = a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0); return d < best.d ? { id: c.id, d } : best; }, { id: 'choco', d: Infinity }).id;
+}
+// 눌러서 펼치는 옵션 줄 (드롭다운): [이름 · 지금 고른 값 ⌄] → 아래로 고르는 칸
+function DropRow({ id, open, setOpen, label, value, children }) {
+  const on = open === id;
+  return (
+    <div className={`mk-ddrow ${on ? 'on' : ''}`}>
+      <button type="button" className="mk-ddh" aria-expanded={on} onClick={() => setOpen(on ? null : id)}>
+        <span className="grow">{label}</span><b>{value}</b><Icon n={on ? 'up' : 'down'} size="sm" />
+      </button>
+      {on && <div className="mk-ddb fadeup">{children}</div>}
+    </div>
+  );
+}
 // 만드는 동안 화면이 꺼지지 않게 (지원하지 않는 폰이면 조용히 넘어간다)
 async function keepAwake() { try { return (await navigator.wakeLock?.request('screen')) || null; } catch { return null; } }
 const AWAKE_NOTE = '만드는 동안 화면을 끄거나 다른 앱으로 가지 마세요';
@@ -77,6 +98,9 @@ export function MakeHubBody() {
   const st = useApp();
   const reqs = (st.quoteReqs || []).filter((r) => r.status !== 'chosen' && Date.now() - Date.parse(r.at) < 7 * 864e5).slice(0, 3);
   const pics = (st.aiPics || []).slice(0, 8);
+  const stores = getStores(st);
+  // 지도의 'AI 찾기' · 카메라 단추로 오면(?find=all|photo) 찾기 창을 바로 연다
+  const [find, setFind] = useState(() => { const f = new URLSearchParams(location.hash.split('?')[1] || '').get('find'); return f === 'photo' || f === 'all' ? f : null; });
   const toCats = () => document.getElementById('mk-cats')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const quotePic = (p) => { setState({ aiDraft: { id: p.id, cat: p.cat || null, src: p.src, text: p.text || '', request: '', opts: p.opts, memo: p.memo || '', at: Date.now() } }); nav('/c/quote/new'); };
   return (<>
@@ -93,6 +117,15 @@ export function MakeHubBody() {
       </div>
       <button className="btn pri block" onClick={toCats}><Icon n="sparkle" size="sm" />지금 만들어 보기</button>
     </section>
+    {/* 12/07: 지도에 따로 있던 'AI 찾기'를 여기로 합쳤다 — 말로 · 사진으로 가게 찾기 */}
+    <section className="mk-find" id="mk-find">
+      <div className="grow"><b><Icon n="search" size="sm" />AI로 가게 찾기</b><small>말이나 사진으로 원하는 케이크를 만드는 가게를 찾아요</small></div>
+      <div className="btns">
+        <button className="btn sec sm" onClick={() => setFind('all')}><Icon n="chat" size="sm" />말로 찾기</button>
+        <button className="btn sec sm" onClick={() => setFind('photo')}><Icon n="camera" size="sm" />사진으로 찾기</button>
+      </div>
+    </section>
+    <FindSheet open={!!find} focus={find} onClose={() => setFind(null)} stores={stores} inMake />
     {reqs.length > 0 && (<>
       <div className="mk-sec"><b>진행 중인 견적</b><span>{reqs.length}개</span></div>
       {reqs.map((r) => {
@@ -123,7 +156,7 @@ export function MakeHubBody() {
         </button>
       ))}
     </div>
-    <div className="xs muted" style={{ marginTop: 14, lineHeight: 1.6 }}>카드 사진은 AI 예시예요. 실제 케이크는 가게마다 조금씩 달라요.</div>
+    <div className="xs muted" style={{ marginTop: 14, lineHeight: 1.6 }}>카드 사진은 수원 가게들의 실제 케이크 사진이에요. 실제 케이크는 가게마다 조금씩 달라요.</div>
   </>);
 }
 export function MakeHome() {
@@ -150,7 +183,9 @@ export function MakeForm({ params }) {
   const [photoErr, setPhotoErr] = useState('');
   const [op, setOp] = useState(() => ({ ...MAKE_DEFAULT, textColor: params.cat === 'letter' ? 'berry' : 'choco', layout: params.cat === 'letter' ? 'center' : 'below', textPos: 'top' }));
   const setO = (p) => setOp((x) => ({ ...x, ...p }));
-  const togTop = (id) => setOp((x) => ({ ...x, toppings: x.toppings.includes(id) ? x.toppings.filter((y) => y !== id) : [...x.toppings, id] }));
+  const [dd, setDd] = useState(null); // 펼친 옵션 줄
+  const inkHex = op.textHex || textColorOf(op.textColor).hex;
+  const inkName = op.textHex ? '직접 고른 색' : textColorOf(op.textColor).name;
   if (!cat) return <div className="screen"><Header title="AI로 케이크 만들기" fallback="/c/make" /><Empty icon="search">카테고리를 찾을 수 없어요.</Empty></div>;
   const hasKey = !!cleanKey(st.settings?.geminiKey);
   const missing = !hasKey ? '구글 제미나이 키를 연결해 주세요' : cat.photo === 'need' && !img ? '이미지를 먼저 올려 주세요' : cat.textNeed && !text.trim() ? '케이크 문구를 적어 주세요' : '';
@@ -194,57 +229,36 @@ export function MakeForm({ params }) {
           {photoErr && <div className="mk-hint warn">{photoErr}</div>}
         </>)}
 
-        {/* 문구: 케이크 문구와 판 문구 칸을 따로 · 위치·크기·모양은 주문서와 같은 칩 + [+ 자세히] */}
-        <div className="mk-lbl row"><span className="grow">케이크 문구{!cat.textNeed && <span> (선택)</span>}</span><small>{text.length}/{TEXT_MAX}</small></div>
+        {/* 12/07: 사진 → 레터링 문구 → 요청 사항 → 옵션(눌러서 펼치는 줄). 글씨 느낌·토퍼·글자 크기·모양·사진 느낌·장식은 뺐다.
+            판 문구 칸은 따로 두지 않고, 문구 위치의 '아래 띠' 자리에 '판 문구'를 둔다 */}
+        <div className="mk-lbl row"><span className="grow">레터링 문구{!cat.textNeed && <span> (선택)</span>}</span><small>{text.length}/{TEXT_MAX}</small></div>
         <input className="inp mk-inp" value={text} maxLength={TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder={cat.textPh} />
 
-        {text.trim() && (
-          <div className="mk-opts">
-            <div className="mk-olbl">문구 위치</div>
-            <TextPos value={op} list={POS_LIST} onChange={setO} showPrice={false} />
-            <div className="mk-olbl">글씨 색</div>
-            <div className="mk-sw">{TEXT_COLORS.map((c) => <button key={c.id} className={op.textColor === c.id ? 'on' : ''} onClick={() => setO({ textColor: c.id })}><i style={{ background: c.hex }} />{c.name}</button>)}</div>
-            <div className="mk-olbl">글씨 느낌</div>
-            <div className="mk-chips">{FONT_OPTS.map(([id, nm]) => <button key={id} className={op.font === id ? 'on' : ''} onClick={() => setO({ font: id })}>{nm}</button>)}</div>
-          </div>
-        )}
-
-        {/* 판 문구: 케이크 아래 흰 판에 쓰는 글씨 (예: 우리 예진공주의 축생일 from. 친구들) */}
-        <div className="mk-lbl row"><span className="grow">판 문구 <span>(선택 · 케이크 아래 판에 써요)</span></span><small>{op.plateText.length}/{PLATE_MAX}</small></div>
-        <input className="inp mk-inp" value={op.plateText} maxLength={PLATE_MAX} onChange={(e) => setO({ plateText: e.target.value })} placeholder="예: 우리 예진공주의 생일 from. 친구들" />
-        {op.plateText.trim() && (
-          <div className="mk-opts">
-            <div className="mk-olbl">판 문구 자리</div>
-            <div className="mk-chips">
-              <button className={op.plateLayout === 'arc' ? 'on' : ''} onClick={() => setO({ plateLayout: 'arc' })}>케이크 따라 둥글게</button>
-              <button className={op.plateLayout === 'line' ? 'on' : ''} onClick={() => setO({ plateLayout: 'line' })}>판 아래 한 줄</button>
-              <span className="sep" />
-              <button className={op.plateHearts ? 'on' : ''} onClick={() => setO({ plateHearts: !op.plateHearts })}>양 끝 하트 ♥</button>
-            </div>
-            <div className="mk-hint" style={{ marginTop: 8 }}>판 문구는 주문서에 ‘판 문구’로 들어가요 (보통 +1,000원).</div>
-          </div>
-        )}
-
-        <div className="mk-lbl">꾸미기 옵션 <span>(고른 대로 그려요)</span></div>
-        <div className="mk-opts">
-          <div className="mk-olbl">어떤 날이에요?</div>
-          <div className="mk-chips">{OCCASIONS.map(([id, nm]) => <button key={id || 'none'} className={op.occasion === id ? 'on' : ''} onClick={() => setO({ occasion: id })}>{nm}</button>)}</div>
-          <div className="mk-olbl">사진 느낌</div>
-          <div className="mk-chips"><button className={op.photo === 'top' ? 'on' : ''} onClick={() => setO({ photo: 'top' })}>위에서 찍은 도안 사진</button><button className={op.photo === 'cafe' ? 'on' : ''} onClick={() => setO({ photo: 'cafe' })}>카페 테이블 · 비스듬히</button></div>
-          {cat.id !== 'shape' && cat.id !== 'remake' && (<>
-            <div className="mk-olbl">모양 · 크기</div>
-            <div className="mk-chips">{SHAPES.map((s) => <button key={s.id} className={op.shape === s.id ? 'on' : ''} onClick={() => setO({ shape: s.id })}>{s.name}</button>)}<span className="sep" />{SIZES.map((z) => <button key={z.id} className={op.size === z.id ? 'on' : ''} onClick={() => setO({ size: z.id })}>{z.name}</button>)}</div>
-          </>)}
-          {cat.id !== 'remake' && (<>
-            <div className="mk-olbl">크림 색</div>
-            <div className="mk-sw">{CREAMS.map((c) => <button key={c.id} className={op.cream === c.id ? 'on' : ''} onClick={() => setO({ cream: c.id })}><i style={{ background: c.hex }} />{c.name}</button>)}</div>
-          </>)}
-          <div className="mk-olbl">장식 <span>(여러 개 가능)</span></div>
-          <div className="mk-chips">{TOPPINGS.map((t) => <button key={t.id} className={op.toppings.includes(t.id) ? 'on' : ''} onClick={() => togTop(t.id)}>{t.name}</button>)}<button className={op.candle ? 'on' : ''} onClick={() => setO({ candle: !op.candle })}>파티 초</button></div>
-        </div>
-
-        <div className="mk-lbl row"><span className="grow">추가 요청 사항 <span>(선택)</span></span><small>{req.length}/{REQ_MAX}</small></div>
+        <div className="mk-lbl row"><span className="grow">요청 사항 <span>(선택 · 글로 자유롭게)</span></span><small>{req.length}/{REQ_MAX}</small></div>
         <textarea className="inp mk-inp" rows={3} value={req} maxLength={REQ_MAX} onChange={(e) => setReq(e.target.value)} placeholder={cat.reqPh} />
+
+        <div className="mk-lbl">옵션 <span>(눌러서 고르기)</span></div>
+        <div className="mk-dd">
+          {text.trim() && (<>
+            <DropRow id="pos" open={dd} setOpen={setDd} label="문구 위치" value={textPosLine(op) || '케이크 윗면'}>
+              <TextPos value={op} list={POS_LIST} onChange={setO} showPrice={false} simple />
+            </DropRow>
+            <DropRow id="ink" open={dd} setOpen={setDd} label="글씨 색" value={<><i className="mk-dot" style={{ background: inkHex }} />{inkName}</>}>
+              <div className="mk-sw">
+                {TEXT_COLORS.map((c) => <button key={c.id} className={!op.textHex && op.textColor === c.id ? 'on' : ''} onClick={() => setO({ textColor: c.id, textHex: null })}><i style={{ background: c.hex }} />{c.name}</button>)}
+                <label className={`mk-pal ${op.textHex ? 'on' : ''}`}><i style={{ background: op.textHex || 'conic-gradient(#e53935, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935)' }} />직접 고르기<input type="color" value={op.textHex || inkHex} onChange={(e) => setO({ textHex: e.target.value, textColor: nearestInk(e.target.value) })} /></label>
+              </div>
+            </DropRow>
+          </>)}
+          <DropRow id="occ" open={dd} setOpen={setDd} label="어떤 날이에요?" value={OCCASIONS.find(([id]) => id === op.occasion)?.[1] || '그냥'}>
+            <div className="mk-chips">{OCCASIONS.map(([id, nm]) => <button key={id || 'none'} className={op.occasion === id ? 'on' : ''} onClick={() => { setO({ occasion: id }); setDd(null); }}>{nm}</button>)}</div>
+          </DropRow>
+          {cat.id !== 'remake' && (
+            <DropRow id="cream" open={dd} setOpen={setDd} label="크림 색" value={<><i className="mk-dot" style={{ background: creamOf(op.cream).hex }} />{creamOf(op.cream).name}</>}>
+              <div className="mk-sw">{CREAMS.map((c) => <button key={c.id} className={op.cream === c.id ? 'on' : ''} onClick={() => { setO({ cream: c.id }); setDd(null); }}><i style={{ background: c.hex }} />{c.name}</button>)}</div>
+            </DropRow>
+          )}
+        </div>
 
         {!hasKey && (
           <div className="mk-engine">
@@ -293,11 +307,10 @@ export function MakeResult() {
         </label>
         <div className="mk-sum">
           <div><span>종류</span><b>{cat?.name || '케이크'}</b></div>
-          {d.opts && <div><span>케이크</span><b>{optName(SHAPES, d.opts.shape)} · {sizeOf(d.opts.size).name} · {creamOf(d.opts.cream).name} 크림</b></div>}
-          {d.text && <div><span>케이크 문구</span><b>“{d.text}”{d.opts ? ` · ${textColorOf(d.opts.textColor).name}` : ''}</b></div>}
-          {d.text && pos && <div><span>문구 위치</span><b>{pos}</b></div>}
+          {d.opts && <div><span>크림</span><b>{creamOf(d.opts.cream).name}</b></div>}
+          {d.text && <div><span>레터링 문구</span><b>“{d.text}”{d.opts ? ` · ${d.opts.textHex ? '직접 고른 색' : textColorOf(d.opts.textColor).name}` : ''}</b></div>}
+          {d.text && pos && <div><span>문구 위치</span><b>{d.opts?.textPos === 'plate' ? '판 문구' : pos}</b></div>}
           {d.opts?.plateText?.trim() && <div><span>판 문구</span><b>“{d.opts.plateText.trim()}”</b></div>}
-          {d.opts && (d.opts.toppings?.length > 0 || d.opts.candle) &&<div><span>장식</span><b>{[...d.opts.toppings.map((t) => optName(TOPPINGS, t)), d.opts.candle && '파티 초'].filter(Boolean).join(', ')}</b></div>}
           {d.request && <div><span>요청</span><b>{d.request}</b></div>}
         </div>
         <button className="linkbtn" style={{ display: 'flex', margin: '10px auto 0' }} onClick={() => go(`/c/make/${d.cat}`, { replace: true })}><Icon n="refresh" size="sm" />다시 만들기</button>
