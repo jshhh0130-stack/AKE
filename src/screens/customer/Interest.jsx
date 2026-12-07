@@ -130,9 +130,9 @@ function Replace({ to }) {
   useEffect(() => { nav(to, { replace: true }); }, [to]);
   return null;
 }
-function Screen({ title, tab, backTo, extra, children }) {
+function Screen({ title, tab, backTo, extra, children, cls = '' }) {
   return (
-    <div className="screen fade">
+    <div className={`screen fade ${cls}`}>
       <div className="apphdr">
         <HomeButton />
         {backTo && <button className="ib" onClick={() => nav(backTo, { replace: true })} aria-label="뒤로"><Icon n="back" /></button>}
@@ -179,7 +179,7 @@ export function SavedPage({ path = '' }) {
   const photo = qq.get('tab') === 'photo' || qq.get('cat') === 'liked';
   const st = useApp();
   return (
-    <Screen title="저장" tab="/c/saved">
+    <Screen title="저장" tab="/c/saved" cls="savedpage">
       <div className="utabs">
         <button className={photo ? '' : 'on'} onClick={() => photo && nav('/c/saved', { replace: true })}>가게{st.favs.length > 0 && <small>{st.favs.length}</small>}</button>
         <button className={photo ? 'on' : ''} onClick={() => !photo && nav('/c/saved?tab=photo', { replace: true })}>사진{(st.likes || []).length > 0 && <small>{(st.likes || []).length}</small>}</button>

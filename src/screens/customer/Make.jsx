@@ -144,7 +144,7 @@ export function MakeHubBody() {
       <div className="mk-sec"><b>내가 만든 사진</b><span>눌러서 견적 받기</span></div>
       <div className="hub-pics">{pics.map((p) => <button key={p.id} onClick={() => quotePic(p)} title={p.memo || undefined}><img src={p.src} alt="" loading="lazy" /><span>{p.memo || '견적 받기'}</span></button>)}</div>
     </>)}
-    <div className="mk-sec" id="mk-cats"><b>무엇을 케이크로 만들까요?</b><span>10가지</span></div>
+    <div className="mk-sec" id="mk-cats"><b>무엇을 케이크로 만들까요?</b><span>{MAKE_CATS.length}가지</span></div>
     <div className="mk-grid">
       {MAKE_CATS.map((c) => (
         <button key={c.id} className="mk-card" onClick={() => nav(`/c/make/${c.id}`)}>

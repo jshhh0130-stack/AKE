@@ -81,6 +81,10 @@ export function Settings() {
           </div>
         </div>
         <div className="card" style={{ padding: '0 14px', marginTop: 12 }}>
+          {/* 12/07: 요금은 아직 정하지 않았다 — 설정에서만 예시 화면으로 볼 수 있게 */}
+          <button className="list-row" onClick={() => nav('/o/plan')}><Icon n="won" /><div className="grow"><div className="t">요금 안내 <span className="tag mute">예시</span></div><div className="s">사장님 요금(구독·광고·수수료) 예시 화면 · 아직 정해지지 않았어요</div></div><Icon n="right" size="sm" /></button>
+        </div>
+        <div className="card" style={{ padding: '0 14px', marginTop: 12 }}>
           <button className="list-row" onClick={() => { if (confirm('이 기기에 저장된 모든 데이터(주문·가게·설정)를 지울까요?')) { resetAll(); nav('/role', { replace: true }); toast('처음 상태로 돌아갔어요'); } }}><Icon n="trash" /><div className="grow"><div className="t" style={{ color: 'var(--danger)' }}>모든 데이터 지우기</div><div className="s">주문·가게·설정을 이 기기에서 지워요</div></div></button>
         </div>
       </div>

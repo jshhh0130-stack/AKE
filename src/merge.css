@@ -255,3 +255,33 @@
 .pl-opt .k{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--acc-bg,#eef5e6);color:var(--acc-ink,#4d7a2e)}
 .pl-opt b{display:block;font-size:13.5px}
 .pl-opt small{display:block;font-size:12px;color:#8a7f86;margin-top:2px}
+
+/* ── 12/07 UI 수정1 ── */
+/* p2 홈 '이 근처 커스텀 케이크': 연한 분홍 바탕 + 사진·글이 한 장의 둥근 흰 카드 */
+.maphome .bsheet { background: rgba(255, 246, 248, 0.94); }
+.maphome .bsheet .sgrid { gap: 12px 9px; }
+.maphome .bsheet .gcard { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 1px 6px rgba(120, 60, 70, 0.08); }
+.maphome .bsheet .gcard .gth { border-radius: 0; box-shadow: none; }
+.maphome .bsheet .gcard .gnm, .maphome .bsheet .gcard .gpr, .maphome .bsheet .gcard .gmeta { padding: 0 9px; }
+.maphome .bsheet .gcard .gnm { margin-top: 7px; }
+.maphome .bsheet .gcard > :last-child { padding-bottom: 9px; }
+.maphome .bsheet .gcard.sel { box-shadow: 0 0 0 2.5px var(--rose); }
+.maphome .bsheet .gcard.sel .gth { box-shadow: none; }
+/* p6 화면 제목(AI 만들기 · 마이 케이크 · 내 계정 · 저장): 집 그림과 겹치지 않게, 작고 부드럽게 */
+.apphdr { gap: 8px; }
+.apphdr .homebtn { margin: 0 0 0 -6px; }
+.apphdr h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; color: #332522; }
+/* p7 손님 저장 탭: 사장님 화면처럼 체크무늬 (#FCECEE) */
+.savedpage .scroll { background-color: #FFFAFA; background-image: linear-gradient(90deg, rgba(252, 236, 238, 0.6) 50%, transparent 50%), linear-gradient(rgba(252, 236, 238, 0.6) 50%, transparent 50%); background-size: 48px 48px; }
+/* p9 매출·장부 달력: 주문·대화 달력처럼 체크무늬 위에 바로 */
+.scalwrap { padding: 2px 0 4px; }
+.scalwrap .cal.scal .d:not(.has):not(.sel) { background: rgba(255, 255, 255, 0.85); }
+/* p10 그날 주문 목록: 입금 완료 연두 · 픽업 완료 회색 */
+.lrow.ppaid { background: #EFF3E6; }
+.lrow.pdone { background: #F1EFEE; color: #9A9390; }
+.lrow.pdone .lm b, .lrow.pdone .lp b, .lrow.pdone .ld { color: #9A9390; }
+.lrow.pdone .lm small, .lrow.pdone .ld small, .lrow.pdone .lp em { color: #B3ADAA; }
+/* p5 미입점 주문 완료: 안내 글과 주문 카드 사이 띄우기 */
+.donepage .dones + .ordcard, .dones + .ordcard { margin-top: 22px; }
+/* 요금 안내(예시) 머리 안내 */
+.plan .pl-ex { margin-bottom: 12px; }

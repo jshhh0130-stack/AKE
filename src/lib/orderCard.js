@@ -75,26 +75,28 @@ export async function makeOrderCard(order) {
     ['예상 금액', order.finalPrice != null ? won(order.finalPrice) : range(order.est?.lo, order.est?.hi)],
   ].filter(Boolean).slice(0, 7);
   const q = qrcode(0, 'L'); q.addData(cardPayload(order)); q.make();
-  const n = q.getModuleCount(); const cell = Math.max(3, Math.floor(340 / (n + 8))); const QS = (n + 8) * cell;
+  const n = q.getModuleCount(); const cell = Math.max(3, Math.floor(250 / (n + 8))); const QS = (n + 8) * cell; // 12/07: QR 작게 (340 → 250)
   const qx = CARD_W - 50 - QS, qy = CARD_H - 40 - QS;
-  let y = P.y + P.h + 62;
+  let y = P.y + P.h + 64; // 12/07: 글자·옵션을 크게 (입점 가게 주문 완료 화면처럼)
   for (const [k, v] of rows) {
     if (y > qy - 24) break; // QR 자리와 겹치면 그만 (주문 내용은 QR에 다 들어 있음)
-    x.fillStyle = '#8A7F7A'; x.font = `500 28px ${F}`; x.fillText(k, 60, y);
-    x.fillStyle = k === '알레르기' ? '#B86A12' : '#2B2321'; x.font = `700 31px ${F}`; x.fillText(fit(x, v, 960 - 210), 270, y);
-    x.strokeStyle = '#F0EBE6'; x.lineWidth = 2; x.beginPath(); x.moveTo(60, y + 22); x.lineTo(CARD_W - 60, y + 22); x.stroke();
-    y += 60;
+    x.fillStyle = '#8A7F7A'; x.font = `500 32px ${F}`; x.fillText(k, 60, y);
+    x.fillStyle = k === '알레르기' ? '#B86A12' : '#2B2321'; x.font = `700 36px ${F}`; x.fillText(fit(x, v, 960 - 240), 300, y);
+    x.strokeStyle = '#F0EBE6'; x.lineWidth = 2; x.beginPath(); x.moveTo(60, y + 24); x.lineTo(CARD_W - 60, y + 24); x.stroke();
+    y += 68;
   }
   // 아래: 안내 + QR (주문 내용이 그대로 들어 있음)
   // QR: 칸 크기는 정수 픽셀 + 둘레 여백 4칸 (카톡이 사진을 줄여도 읽히게, 시험: 600px로 줄여도 읽힘)
   x.fillStyle = '#fff'; x.fillRect(qx, qy, QS, QS);
   x.fillStyle = '#111';
   for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) x.fillRect(qx + (col + 4) * cell, qy + (r + 4) * cell, cell, cell);
-  x.fillStyle = '#FBF6EF'; rr(x, 60, qy + 10, qx - 60 - 20, QS - 20, 24); x.fill();
-  x.fillStyle = '#2B2321'; x.font = `800 30px ${F}`; x.fillText('사장님께', 90, qy + 62);
+  // 12/07: 옆 '사장님께' 상자도 작게 (글자 크기는 그대로) — QR 아래 끝에 맞춘다
+  const BH = Math.max(QS - 10, 226), by = CARD_H - 40 - BH;
+  x.fillStyle = '#FBF6EF'; rr(x, 60, by, qx - 60 - 24, BH, 24); x.fill();
+  x.fillStyle = '#2B2321'; x.font = `800 30px ${F}`; x.fillText('사장님께', 88, by + 48);
   x.fillStyle = '#5E5450'; x.font = `500 26px ${F}`;
-  ['에이크 [+ 주문 추가]에 이 사진을', '올리면 주문서가 바로 만들어져요.', '오른쪽 QR에 주문 내용이 들어 있어요.'].forEach((t, i) => x.fillText(t, 90, qy + 112 + i * 40));
-  x.fillStyle = '#B03444'; x.font = `700 24px ${F}`; x.fillText('iAKE · 커스텀 케이크 주문', 90, qy + QS - 30);
+  ['에이크 [+ 주문 추가]에 이 사진을', '올리면 주문서가 바로 만들어져요.', '오른쪽 QR에 주문 내용이 들어 있어요.'].forEach((t, i) => x.fillText(t, 88, by + 92 + i * 36));
+  x.fillStyle = '#B03444'; x.font = `700 24px ${F}`; x.fillText('iAKE · 커스텀 케이크 주문', 88, by + BH - 20);
   return c.toDataURL('image/png');
 }
 

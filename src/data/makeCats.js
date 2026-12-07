@@ -4,11 +4,16 @@
 // cake: 케이크 몸통 설명 (없으면 15cm 원형 2단 · 아이보리 버터크림 · 진주 테두리가 기본)
 // styles: 만든 케이크로 가게를 찾을 때 쓰는 가게 스타일 · design: 주문서에 넘길 디자인
 // src: 카드 예시 — 우리 앱(나노바나나 Pro)으로 실제 뽑은 사진(public/make-examples) · img: 관심 탭 AI 예시 사진(public/gallery/s) · ex: 예시 사진(public/examples)
-export const MAKE_CATS = [
+// 12/07 (UI 수정1): 겹치는 반려동물 · 이모티콘·내 그림 · 내 사진처럼은 목록에서 뺀다 (예전 링크·저장본은 열리게 ALL_MAKE_CATS 에 남김)
+//   모든 카테고리에서 참고 사진을 올릴 수 있다 (문구도 '선택'으로)
+const HIDE = ['pet', 'emoji', 'remake'];
+export const ALL_MAKE_CATS = [
   {
-    id: 'letter', name: '문구', sub: '레터링 케이크로 마음 표현하기', badge: '레터링 문구', photo: 'none', img: 'ko-pink-heart-love', src: 'make-examples/letter.jpg',
+    id: 'letter', name: '문구', sub: '레터링 케이크로 마음 표현하기', badge: '사진 선택', photo: 'opt', img: 'ko-pink-heart-love', src: 'make-examples/letter.jpg',
+    photoHint: '원하는 분위기의 케이크 사진이 있으면 올려 주세요. 색·테두리를 참고해요.',
+    en: 'a Korean lettering cake whose cream colors, border piping and small accents follow the attached reference photo — the lettering itself is the main design; remove any existing text from the reference.',
     textPh: '예: 생일 축하해, 사랑해', textNeed: true, reqPh: '예: 핑크 크림, 하트 테두리, 글씨는 진한 빨강',
-    en: 'a minimal Korean lettering cake — the top is smooth and clean and the lettering itself is the main design, framed by a delicate vintage piped buttercream border, with only a few tiny piped hearts or dots as accents.',
+    enNoImg: 'a minimal Korean lettering cake — the top is smooth and clean and the lettering itself is the main design, framed by a delicate vintage piped buttercream border, with only a few tiny piped hearts or dots as accents.',
     styles: ['lettering'], design: 'simple',
   },
   {
@@ -72,5 +77,6 @@ export const MAKE_CATS = [
 ];
 // 12/07: 카드 사진은 수원 가게들의 실제 케이크 사진(public/shops/번호/n.jpg) — 가게번호-사진번호
 const REAL = { letter: '17-2', pet: '61-7', person: '4-9', emoji: '9-11', character: '12-6', logo: '4-6', photo: '101-1', flower: '5-6', shape: '49-6', remake: '27-1' };
-for (const c of MAKE_CATS) if (REAL[c.id]) { const [no, n] = REAL[c.id].split('-'); c.real = `shops/${no}/${n}.jpg`; c.realNo = +no; }
-export const makeCatOf =(id) => MAKE_CATS.find((c) => c.id === id);
+for (const c of ALL_MAKE_CATS) if (REAL[c.id]) { const [no, n] = REAL[c.id].split('-'); c.real = `shops/${no}/${n}.jpg`; c.realNo = +no; }
+export const MAKE_CATS = ALL_MAKE_CATS.filter((c) => !HIDE.includes(c.id));
+export const makeCatOf = (id) => ALL_MAKE_CATS.find((c) => c.id === id);

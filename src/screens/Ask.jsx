@@ -5,6 +5,7 @@
 // · 사장님은 /o/ask/:문의 에서 답장한다
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import { DogFace } from '../components/HandDrawn.jsx';
 import { Header, Empty, toast } from '../components/ui.jsx';
 import { AiOrb } from '../components/AiOrb.jsx';
 import { useApp, setState, getState } from '../lib/state.js';
@@ -23,22 +24,11 @@ const mid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const dayWord = (n) => (n === 0 ? '오늘' : n === 1 ? '내일' : `${n}일 뒤`);
 const ieyo = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c % 28 ? '이에요' : '예요'); }; // 받침 있으면 '이에요'
 
-// iAKE AI 얼굴 (요리사 모자 쓴 강아지, 점선 동그라미)
+// iAKE AI 얼굴 — 주문 완료 화면과 같은 제빵사 강아지 (휘핑기)
 export function AiAvatar({ size = 44 }) {
   return (
-    <span className="aiava" style={{ width: size, height: size }} aria-hidden>
-      <svg viewBox="0 0 48 48" fill="none" stroke="#5B4A42" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M13.6 26.5c-3.6.8-4.6 7.6-1.8 10.4 1.6 1.2 3.6-.4 4-3.4M34.4 26.5c3.6.8 4.6 7.6 1.8 10.4-1.6 1.2-3.6-.4-4-3.4" fill="#F3E1CF" />
-        <ellipse cx="24" cy="30.5" rx="10.6" ry="9.2" fill="#fff" />
-        <path d="M16 20.5h16v-4.2a5 5 0 0 0-2.6-8.3 6 6 0 0 0-10.8 0A5 5 0 0 0 16 16.3z" fill="#fff" />
-        <path d="M16 20.5h16" />
-        <circle cx="20.2" cy="29.2" r="1.3" fill="#3A2F2A" stroke="none" />
-        <circle cx="27.8" cy="29.2" r="1.3" fill="#3A2F2A" stroke="none" />
-        <ellipse cx="24" cy="32.4" rx="1.8" ry="1.25" fill="#3A2F2A" stroke="none" />
-        <path d="M21.8 34.6q2.2 1.8 4.4 0" />
-        <circle cx="17.4" cy="32.4" r="1.6" fill="#F4B6C2" stroke="none" />
-        <circle cx="30.6" cy="32.4" r="1.6" fill="#F4B6C2" stroke="none" />
-      </svg>
+    <span className="aiava dogava" style={{ width: size, height: size }} aria-hidden>
+      <DogFace size={Math.round(size * 0.86)} />
     </span>
   );
 }

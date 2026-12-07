@@ -1,11 +1,11 @@
 // 12/07 사장님 요금 안내 (수익 모델): ① 구독(처음 3개월 무료 · 한 가지 요금 · 월간/연간 할인) ② 광고(준비 중) ③ 수수료(생각 중)
 // 결제는 아직 연결하지 않는다 — 화면은 안내와 체험 기간 표시만 한다.
+// 12/07 (UI 수정1): 요금은 보류 — 내 가게 화면 버튼은 빼고, 설정 › '요금 안내 (예시)'에서만 예시로 보여 준다. 가게가 없어도 볼 수 있다.
 import { useEffect, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { OwnerTabBar } from '../../components/TabBar.jsx';
 import { Header, Seg, toast } from '../../components/ui.jsx';
 import { useApp, patchShop } from '../../lib/state.js';
-import { nav } from '../../lib/router.js';
 import { won, ymd, today, addDays, parseYmd, fmtDate } from '../../lib/util.js';
 
 export const PLAN = { month: 19900, year: 199000, freeDays: 90 };
@@ -24,14 +24,15 @@ export default function Plan() {
   const shop = st.shop;
   const [cycle, setCycle] = useState('year');
   useEffect(() => { if (shop && !shop.planStart) patchShop({ planStart: ymd(today()) }); }, [shop?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!shop) { nav('/o/setup', { replace: true }); return null; }
+  const owner = st.role === 'owner';
   const t = trialOf(shop);
   const perMonth = cycle === 'year' ? Math.round(PLAN.year / 12 / 10) * 10 : PLAN.month;
   const save = PLAN.month * 12 - PLAN.year;
   return (
     <div className="screen fade">
-      <Header title="요금 안내" fallback="/o/shop" />
-      <div className="scroll pad with-tab plan">
+      <Header title="요금 안내 (예시)" fallback="/settings" />
+      <div className={`scroll pad plan ${owner ? 'with-tab' : ''}`}>
+        <div className="note pl-ex"><b>예시 화면이에요.</b> 요금은 아직 정하지 않았어요. 실제로 돈이 나가거나 결제되지 않아요.</div>
         <div className="pl-hero">
           <span className="pl-badge">무료 체험 중</span>
           <b>처음 3개월은 무료예요</b>
@@ -69,7 +70,7 @@ export default function Plan() {
         </div>
         <div className="xs muted center" style={{ margin: '14px 0 4px' }}>비슷한 서비스 요금: 월 5,000~55,000원 (시장 데이터 기준)</div>
       </div>
-      <OwnerTabBar current="/o/shop" />
+      {owner && <OwnerTabBar current="/o/shop" />}
     </div>
   );
 }

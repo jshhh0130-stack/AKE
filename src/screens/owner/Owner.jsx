@@ -380,7 +380,7 @@ export function Sales({ path = '' }) {
     <div className="screen fade">
       <div className="hdr big"><h1 style={{ paddingLeft: 12 }}>매출·장부</h1></div>
       <div className="pad" style={{ paddingBottom: 0 }}><Seg value={tab} onChange={setTab} items={[['sales', '매출'], ['book', '월별 장부']]} /></div>
-      <div className="scroll pad with-tab">
+      <div className="scroll pad with-tab gingham">
         {list.some((o) => o.sample) && <div className="note" style={{ marginBottom: 6 }}>예시 주문이 포함된 숫자예요.</div>}
         <MonthNav month={month} setMonth={setMonth} />
         {tab === 'sales'
@@ -418,7 +418,7 @@ function SalesTab({ shop, book, month, jump, cols, onOpen }) {
         <div><small>{month.getMonth() + 1}월 매출</small><b>{wonKo(total)}</b></div>
         <div><small>주문</small><b>{sold.length}건</b></div>
       </div>
-      <div className="card pad" style={{ marginTop: 10 }}>
+      <div className="scalwrap" style={{ marginTop: 10 }}>
         <div className="cal scal">
           {DOW.map((d) => <div key={d} className="h">{d}</div>)}
           {Array.from({ length: startDow }, (_, i) => <div key={'e' + i} />)}
@@ -452,7 +452,7 @@ function LedgerRow({ o, cols, hot = false, onOpen }) {
   const x = o.o;
   const cake = [cols.size && sizeOf(x.size).name, cols.sheet && (x.orderType === 'plain' ? x.pickName || '일반 케이크' : flavorName(x))].filter(Boolean).join(' · ');
   return (
-    <button className={`lrow ${hot ? 'hot' : ''}`} onClick={() => onOpen(o.id)}>
+    <button className={`lrow ${hot ? 'hot' : ''} ${o.status === 'done' ? 'pdone' : o.paid ? 'ppaid' : ''}`} onClick={() => onOpen(o.id)}>
       <span className="ld">{x.date ? `${parseYmd(x.date).getDate()}일` : '-'}<small>{x.time}</small></span>
       <span className="lm">
         <b><span className="nm">{o.customer?.name || '손님'}</span>{o.sample && <span className="tag mute">예시</span>}{cols.src && <SrcBadge order={o} />}</b>

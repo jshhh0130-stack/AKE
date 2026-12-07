@@ -22,6 +22,16 @@ function Dog() {
   );
 }
 
+// 12/07: 주문 완료 화면과 같은 제빵사 강아지 (가게 화면 'iAKE AI에게 물어보기' 얼굴)
+export function DogFace({ size = 44 }) {
+  return (
+    <svg width={size} height={size} viewBox="-24 -32 50 46" aria-hidden="true">
+      <defs><filter id="akeWob"><feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="3" /><feDisplacementMap in="SourceGraphic" scale="1.6" /></filter></defs>
+      <Dog />
+    </svg>
+  );
+}
+
 // 지름 160px 사진 둘레 (240×240 그림을 사진보다 40px 바깥에 놓는다)
 export function DoneRing() {
   const c = 120, r = 108;

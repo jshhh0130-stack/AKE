@@ -11,7 +11,6 @@ import { copyText, shareText, DOW, won } from '../../lib/util.js';
 import { styleName, sizeOf } from '../../data/catalog.js';
 import { hoursOf } from '../../lib/shopMenu.js';
 import { heroBg } from '../customer/Store.jsx';
-import { trialOf, PLAN } from './Plan.jsx';
 import { InfoEditor, MenuEditor, SigEditor, OpsEditor, LookEditor, NoticeEditor, PortfolioEditor, FormEditor, readiness } from './Editors.jsx';
 
 // 가게 등록 4단계(기본 정보 · 가격표·옵션 · 대표 케이크 · 운영·마감)는 여기서 언제든 다시 열어 고친다
@@ -53,11 +52,6 @@ export function OwnerShop() {
             </div>
           </div>
         </div>
-        <button className="kpastebtn planbtn" onClick={() => nav('/o/plan')}>
-          <span className="ic"><Icon n="won" /></span>
-          <span className="grow"><b>요금 안내 · 처음 3개월 무료</b><small>체험 {trialOf(shop).left}일 남음 · 월 {won(PLAN.month)} / 1년 {won(PLAN.year)}</small></span>
-          <Icon n="right" size="sm" />
-        </button>
         <div className="sec-t"><h3>가게 등록 4단계</h3><span className="more">눌러서 다시 고치기</span></div>
         {['info', 'menu', 'sig', 'ops'].map((k) => <SetRow key={k} k={k} ok={done[k]} shop={shop} />)}
         <div className="sec-t"><h3>더 설정하기</h3></div>
