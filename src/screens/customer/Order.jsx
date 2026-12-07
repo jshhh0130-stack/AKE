@@ -4,7 +4,7 @@
 //  예전 7단계 항목(크림 색·글씨·장식·알레르기·판 문구)은 '더 꾸미기(선택)'에, 이름·연락처·안내사항·선물은 맨 아래에 그대로 있다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
-import { CakeView, Header, toast, PhotoPick, Empty, Toggle, Portal } from '../../components/ui.jsx';
+import { CakeView, Header, toast, PhotoPick, Empty, Toggle, Portal, Stepper } from '../../components/ui.jsx';
 import AIStudio from '../../components/AIStudio.jsx';
 import PickupCalendar from '../../components/PickupCalendar.jsx';
 import { flavorsOf, textLimitOf, textPosOf, addonsOf, sizesOf, sigsOf } from '../../lib/shopMenu.js';
@@ -70,12 +70,13 @@ function initialOrder(store, from, photo, ai) {
 // 대표 디자인 고르기: 디자인 모양·색만 가져오고, 문구·날짜는 손님 것 그대로
 const applyPick = (o, d) => {
   const { text, date, time, caption, ...look } = d.design || d.opt || {}; // eslint-disable-line no-unused-vars
-  return { ...o, ...look, pickId: d.id, pickName: d.name, refPhoto: null, _fromPhoto: false, kind: null, plainPrice: null };
+  return { ...o, ...look, pickId: d.id, pickName: d.name, refPhoto: null, _fromPhoto: false, kind: null, plainPrice: null, slices: 0, sliceEach: null };
 };
 // 사장님이 등록한 대표 케이크 고르기 (레터링·주문 케이크 = 옵션 고르기 시작 · 일반 케이크 = 사이즈·픽업만)
 const applySig = (o, g, sizes) => ({
   ...o, pickId: null, pickName: g.name, refPhoto: g.src || null, sigId: g.id, _fromPhoto: false,
   size: sizes.some((z) => z.id === g.size) ? g.size : o.size,
+  slices: 0, sliceEach: null,
   ...(g.kind === 'plain' ? { kind: 'plain', plainPrice: g.price ?? null, noText: true, text: '' } : { kind: null, plainPrice: null }),
 });
 // 화면에서 고른 '케이크에만 / 판에만 / 둘 다'를 주문 값으로 (판 문구는 '판 문구' 추가 항목)
@@ -289,6 +290,19 @@ export default function OrderForm({ params, path }) {
           )}
           {letter && <div className="letnote"><b>레터링 주문</b><span>사진 속 케이크 그대로 만들고, 문구만 바꿔요.</span><button onClick={() => setLetter(false)}>커스텀으로 바꾸기</button></div>}
           {plain && <div className="letnote"><b>일반 케이크</b><span>사이즈와 픽업만 고르면 주문돼요.</span></div>}
+          {plain && (() => {
+            // 12/07: 일반 케이크 추가 옵션 — 조각 케이크 (사장님이 정한 조각 가격, 없으면 6,000원으로 보여 주고 사장님이 확정)
+            const g = sigs.find((x) => x.id === o.sigId);
+            const each = g?.slicePrice ?? 6000;
+            const n = o.slices || 0;
+            return (<>
+              <div className="flbl">추가 옵션</div>
+              <div className="slicerow">
+                <span className="grow"><b>조각 케이크 추가</b><small>{won(each)} · 1조각{g?.slicePrice == null ? ' (예상 · 사장님이 확정)' : ''}</small></span>
+                <Stepper value={n} min={0} max={20} onChange={(v) => set({ slices: v, sliceEach: each })} fmt={(v) => `${v}조각`} />
+              </div>
+            </>);
+          })()}
 
           {(!letter || plain) && (<>
           <div className="flbl">사이즈</div>

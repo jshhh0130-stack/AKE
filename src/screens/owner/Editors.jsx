@@ -315,6 +315,12 @@ function SigCard({ g, sizes, team, onChange, onDel }) {
           </div>
         </div>
       </div>
+      {plain && (
+        <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
+          <span className="small b" style={{ flex: 'none' }}>조각 1개</span>
+          <PriceInput value={g.slicePrice} onChange={(v) => onChange({ slicePrice: v })} placeholder="조각 가격 (안 팔면 비워 두기)" />
+        </div>
+      )}
       {!plain && <input className="inp" style={{ marginTop: 8 }} value={g.desc || ''} onChange={(e) => onChange({ desc: e.target.value })} placeholder="설명 (예: 원하는 문구를 하트 안에 써 드려요)" maxLength={40} aria-label="설명" />}
       <div className="row" style={{ gap: 6, marginTop: 8 }}>
         <PhotoPick onPick={put} className="btn xs line"><Icon n="camera" size="sm" />{g.src ? '사진 바꾸기' : '사진 올리기'}</PhotoPick>

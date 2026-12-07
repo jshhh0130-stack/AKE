@@ -90,6 +90,8 @@ export function estimate(store, o) {
   // 8) 추가 옵션 (2단 · 시트 변경 · 크림 추가 · 초 추가 · 가게가 직접 추가한 것)
   const ads = addonsOf(store);
   for (const id of o.addons || []) { const x = ads.find((y) => y.id === id); if (x) { if (x.guess && !menu) add(x.name, r5(x.price * 0.8), r5(x.price * 1.3)); else add(x.name, x.price); } }
+  // 9) 일반 케이크 · 조각 추가 (12/07)
+  if (o.slices > 0) add(`조각 케이크 ×${o.slices}`, (o.sliceEach ?? 6000) * o.slices);
   lo = r5(lo); hi = r5(hi);
   const exact = basis === 'menu' && lines.every((l) => l.lo === l.hi);
   return { lo, hi: exact ? lo : hi, exact, basis, lines };
