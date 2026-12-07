@@ -1,6 +1,6 @@
 // 가게 목록 합치기(공개 정보 + 입점 가게) · 거리 · 찾기 조건 · 추천 순위 · 주문 가능 날짜
 import seed from '../data/stores.json';
-import { BENCH, PLACES, registerSizes } from '../data/catalog.js';
+import { PLACES, registerSizes } from '../data/catalog.js';
 import { PICKS } from '../data/picks.js';
 import { parseClosed, parseHours, slots, parseYmd, today } from './util.js';
 
@@ -149,15 +149,23 @@ export function headlinePrice(s) {
     const [a, b] = s.price[k];
     return { lo: a, hi: b ?? null, label: SIZE_LABEL[k], exact: false, public: true };
   }
-  if (s.kind !== 'public') return null;
-  return { lo: BENCH.h1[0], hi: BENCH.h1[1], label: '1호', exact: false, bench: true };
+  const [lo, hi] = exPrice(s);
+  return { lo, hi, label: '1호', exact: false, bench: true, example: true };
+}
+// 12/07: 가격을 공개하지 않은 가게도 지도 핀에 '3.6만~'처럼 최저가를 보여 준다 — 가게마다 다른 예시 값(1호 3.0만~5.5만, 1천 원 단위)
+//   가게 이름·아이디로 정해서 열 때마다 같다. 화면에는 '예시 가격'으로 표시한다.
+export function exPrice(s) {
+  const key = String(s?.id || s?.name || '');
+  let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const lo = 30000 + (h % 26) * 1000;
+  return [lo, lo + 8000 + ((h >>> 5) % 8) * 1000];
 }
 export const minPrice = (s) => headlinePrice(s)?.lo ?? null;
 // 1호 기준 예상 가격 범위 (예산 조건 비교용)
 export function h1Range(s) {
   if (s.menu?.sizes?.h1 != null) return [s.menu.sizes.h1, s.menu.sizes.h1];
   if (s.price?.h1) return [s.price.h1[0], s.price.h1[1] ?? Math.round(s.price.h1[0] * 1.12)];
-  return BENCH.h1;
+  return exPrice(s);
 }
 export const pinPrice = (s) => { const h = headlinePrice(s); if (!h) return ''; const v = h.lo / 10000; return `${Number.isInteger(v) ? v : v.toFixed(1)}만~`; };
 

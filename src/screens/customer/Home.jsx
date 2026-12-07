@@ -62,7 +62,7 @@ export function StoreCard({ r, sel, onClick, fav, onFav, picked, className = '' 
           {rating && <span>{' · ★ '}{rating[0].toFixed(1)}{rating[1] ? ` (${rating[1]})` : ''}</span>}
         </div>
         <div className="pr">
-          {hp ? <>{hp.label} {range(hp.lo, hp.hi, true)}{!hp.exact && <small> {hp.bench ? '평균 추정' : '공개가'}</small>}</> : <small>가격 정보 없음</small>}
+          {hp ? <>{hp.label} {range(hp.lo, hp.hi, true)}{!hp.exact && <small> {hp.example ? '예시 가격' : hp.bench ? '평균 추정' : '공개가'}</small>}</> : <small>가격 정보 없음</small>}
           {open && <small> · {open.diff === 0 ? '오늘' : open.diff === 1 ? '내일' : `${open.diff}일 뒤`} 픽업</small>}
         </div>
         {chips.length > 0 && <div className="tags">{chips.slice(0, 2)}</div>}
