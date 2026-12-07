@@ -274,7 +274,7 @@ export function makeSampleOrders(shop) {
       flavor: pick(['vanilla', 'choco', 'strawberry', 'earlgrey', 'vanilla'], r), text: pick(QUICK_TEXTS, r), noText: false,
       font: pick(['jua', 'pen', 'gaegu', 'melody'], r), textColor: pick(['berry', 'choco', 'navy'], r),
       toppings: r() > 0.55 ? [pick(['cherry', 'pearl', 'sprinkle', 'ribbon', 'strawberry'], r)] : [], extras: r() > 0.5 ? ['candle'] : [],
-      date: ymd(d), time: pick(['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'], r), request: opts.request || '', allergy: '',
+      date: ymd(d), time: pick(['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'], r), request: opts.request || '', allergy: opts.allergy || '',
       ...(picks.length ? (() => { const p = pick(picks, r); const { size, ...rest } = p.opt || {}; return { pickId: p.id, pickName: p.caption, ...rest, ...(size && sizes.includes(size) ? { size } : {}) }; })() : {}),
       ...opts.o,
     };
@@ -289,11 +289,17 @@ export function makeSampleOrders(shop) {
     const push = (t, by, min, payload) => { order = applyEvent(order, { id: order.id + t + min, t, by, at: at(min), ...payload }); };
     push('request', 'c', 0);
     const price = est.lo + (r() > 0.8 ? 2000 : 0);
-    if (status === 'change') push('change', 'o', 40, { price: est.lo + 3000, msg: '캐릭터는 비슷한 느낌으로 바꿔 그려 드려요. 3,000원이 추가돼요.' });
+    if (status === 'change') {
+      const patch = opts.patch || null;
+      push('change', 'o', 40, { price: est.lo + 3000, patch, changes: patch ? changeList(o, patch) : [], msg: opts.chgMsg || '캐릭터는 비슷한 느낌으로 바꿔 그려 드려요. 3,000원이 추가돼요.', round: 1 });
+      if (opts.redo) push('cfix', 'c', 120, { msg: opts.redo });
+      if (opts.cok) push('cok', 'c', 150);
+    }
     else if (status === 'canceled') push('cancel', 'c', 90);
     else if (status !== 'requested') {
       if (r() < 0.45) push('auto', 's', 1, { price }); else push('approve', 'o', 8 + Math.floor(r() * 170), { price, msg: '주문 잘 받았어요! 미리보기 그대로 만들어 드릴게요 :)' });
-      if (['making', 'ready', 'done'].includes(status) || r() > 0.5) push('paid', 'o', 300, { paid: true });
+      if (status === 'paying') push('paymethod', 'c', 200, { method: r() > 0.5 ? 'card' : 'transfer', sent: true });
+      else if (['paid', 'proof', 'making', 'ready', 'done'].includes(status) || (status !== 'confirmed' && r() > 0.5)) push('paid', 'o', 300, { paid: true });
       if (status === 'proof') push('proof', 'o', 400, { msg: '이런 느낌으로 그릴게요. 확인 부탁드려요!' });
       if (['making', 'ready', 'done'].includes(status)) push('advance', 'o', 900, { to: 'making' });
       if (['ready', 'done'].includes(status)) push('advance', 'o', 1500, { to: 'ready' });
@@ -302,11 +308,23 @@ export function makeSampleOrders(shop) {
     order.seen = { o: order.ev.filter((e) => e.by !== 'o').length - (['requested'].includes(order.status) ? 1 : 0) };
     out.push(order);
   };
-  for (let i = 0; i < 26; i++) mk(-1 - Math.floor(r() * 42), r() > 0.06 ? 'done' : 'canceled');
-  mk(0, 'ready'); mk(0, 'making'); mk(1, 'making'); mk(2, 'confirmed'); mk(3, 'proof', { o: { design: 'character' } }); mk(4, 'confirmed');
+  // 12/07: 확인용 예시를 길고 다양하게 — 지난 두 달 완료·취소 + 앞으로 5주 동안 새 요청·수정 중·진행 중 (달력 색 확인용)
+  for (let i = 0; i < 40; i++) mk(-1 - Math.floor(r() * 60), r() > 0.07 ? 'done' : 'canceled');
+  mk(0, 'ready'); mk(0, 'ready'); mk(0, 'making'); mk(1, 'making'); mk(1, 'paid'); mk(2, 'confirmed'); mk(2, 'paying');
+  mk(3, 'proof', { o: { design: 'character' } }); mk(4, 'confirmed'); mk(5, 'paying'); mk(6, 'making'); mk(8, 'confirmed'); mk(10, 'paid');
+  mk(12, 'confirmed', { o: { text: '할머니 팔순을 축하드려요 ♥ 오래오래 건강하세요' }, request: '글씨가 길어서 두 줄로 나눠 주세요. 할머니가 분홍색을 좋아하셔서 크림은 연분홍으로, 테두리는 진주 장식으로 부탁드려요.' });
+  mk(15, 'paid'); mk(19, 'confirmed'); mk(24, 'paying'); mk(30, 'confirmed');
   mk(3, 'requested', { request: '글씨를 조금 크게 해 주세요' });
-  mk(5, 'requested', { o: { design: 'character', text: '우리 강아지 생일' }, request: '강아지 사진 보내드릴게요, 비슷하게 그려 주세요' });
+  mk(5, 'requested', { o: { design: 'character', text: '우리 강아지 생일' }, request: '강아지 사진 보내드릴게요, 비슷하게 그려 주세요. 귀는 갈색이고 눈 주변만 하얀색이에요. 너무 귀엽게 말고 실제랑 비슷하게 부탁드려요!' });
+  mk(7, 'requested', { o: { text: '수고했어 우리 팀 🎉' }, request: '회사 회식용이라 2호 이상이면 좋겠어요. 픽업은 퇴근 후라 7시 넘어서도 될까요?', allergy: '' });
+  mk(9, 'requested', { o: { text: '결혼 1주년 축하해' }, request: '레터링은 금색 글씨로, 위에 생화 조금 올려 주실 수 있나요? 가능하면 추가금 알려 주세요.' });
+  mk(13, 'requested', { o: { text: '졸업 축하해 지우야' }, request: '' });
+  mk(16, 'requested', { o: { text: '사랑해 엄마' }, request: '엄마 생신이에요. 장식에 견과류 절대 안 들어가게 부탁드려요.', allergy: '견과류' });
+  mk(21, 'requested', { o: { text: 'Merry Christmas' }, request: '크리스마스 느낌으로 초록·빨강 포인트 넣어 주세요. 산타 토퍼 있으면 같이 넣어 주세요!' });
   mk(6, 'change');
+  mk(11, 'change', { patch: { time: '17:00', text: '생일 축하해 민지야' }, chgMsg: '그날 오후 3시는 꽉 차서 5시로 바꿨어요. 문구는 이름을 넣어서 고쳤어요.', redo: '5시는 너무 늦어요. 4시까지는 안 될까요?' });
+  mk(14, 'change', { patch: { size: sizes.includes('h2') ? 'h2' : sizes[0] }, chgMsg: '말씀하신 인원(8명)이면 2호가 맞아요. 2호로 바꿨어요.', cok: true });
+  mk(18, 'change', { patch: { cream: 'lavender' }, chgMsg: '요청하신 보라색은 라벤더 크림으로 할게요.' });
   return out;
 }
 // 예시 주문을 넣을 때 가게 작품 사진이 하나도 없으면 예시 사진(대표 디자인·작품)도 같이 넣는다 — 지울 때 같이 지운다

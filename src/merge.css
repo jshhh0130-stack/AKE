@@ -209,3 +209,16 @@
 .cpv-head b{flex:1}
 .cpv-body{flex:1;overflow:auto}
 .cpv-thread{pointer-events:none}
+
+/* 12/07 사장님 달력 색 (새 요청·수정 중 / 진행 중 / 완료) */
+.calbars{display:flex;gap:2px;justify-content:center;margin-top:2px;flex-wrap:wrap}
+.calbars i,.callegend i{font-style:normal;font-size:9.5px;font-weight:700;line-height:14px;min-width:14px;padding:0 3px;border-radius:7px;color:#fff}
+.calbars .n,.callegend .n{background:#f09a3e}
+.calbars .g,.callegend .g{background:var(--rose,#e2577f)}
+.calbars .f,.callegend .f{background:#b9b0b4}
+.callegend{display:flex;gap:12px;justify-content:center;margin:8px 0 2px;font-size:11.5px;color:#6d6268}
+.callegend span{display:flex;align-items:center;gap:4px}
+.callegend i{min-width:10px;height:10px;padding:0;display:inline-block}
+.calitem{border-left:4px solid transparent;border-radius:16px;margin-bottom:8px}
+.calitem.k-n{border-left-color:#f09a3e}.calitem.k-g{border-left-color:var(--rose,#e2577f)}.calitem.k-f{border-left-color:#b9b0b4}
+.calitem>.ocard{margin-bottom:0}

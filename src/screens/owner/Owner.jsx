@@ -281,8 +281,10 @@ export function OwnerOrders({ path = '' }) {
   };
   const cur = (groups[tab] || []).slice().sort((a, b) => (tab === 'done' ? (b.o.date + b.o.time).localeCompare(a.o.date + a.o.time) : (a.o.date + a.o.time).localeCompare(b.o.date + b.o.time)));
   const first = month, startDow = first.getDay(), dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  // 12/07 달력 색: 새 요청·수정 중(주황) · 진행 중(분홍) · 완료(회색)
   const cnt = {};
-  list.filter((o) => !['declined', 'canceled'].includes(o.status)).forEach((o) => { cnt[o.o.date] = (cnt[o.o.date] || 0) + 1; });
+  const kindOf = (s) => (['requested', 'change'].includes(s) ? 'n' : s === 'done' ? 'f' : 'g');
+  list.filter((o) => !['declined', 'canceled'].includes(o.status)).forEach((o) => { const c = (cnt[o.o.date] = cnt[o.o.date] || { all: 0, n: 0, g: 0, f: 0 }); c.all++; c[kindOf(o.status)]++; });
   const dayList = list.filter((o) => o.o.date === selDay && !['declined', 'canceled'].includes(o.status)).sort((a, b) => a.o.time.localeCompare(b.o.time));
   return (
     <div className="screen fade">
@@ -315,11 +317,13 @@ export function OwnerOrders({ path = '' }) {
             {Array.from({ length: dim }, (_, i) => {
               const key = ymd(new Date(first.getFullYear(), first.getMonth(), i + 1));
               const off = shop.ops.closedDays.includes(new Date(first.getFullYear(), first.getMonth(), i + 1).getDay()) || shop.ops.holidays.includes(key);
-              return <button key={key} className={`d ${off ? 'off' : ''} ${key === ymd(today()) ? 'today' : ''} ${key === selDay ? 'sel' : ''}`} onClick={() => setSelDay(key)}>{i + 1}{off ? <small>휴무</small> : cnt[key] ? <small>{cnt[key]}건</small> : null}{off && cnt[key] ? <i className="dot" /> : null}</button>;
+              const c = cnt[key];
+              return <button key={key} className={`d ${off ? 'off' : ''} ${key === ymd(today()) ? 'today' : ''} ${key === selDay ? 'sel' : ''}`} onClick={() => setSelDay(key)}>{i + 1}{off && !c ? <small>휴무</small> : null}{c ? <span className="calbars">{c.n > 0 && <i className="n">{c.n}</i>}{c.g > 0 && <i className="g">{c.g}</i>}{c.f > 0 && <i className="f">{c.f}</i>}</span> : null}</button>;
             })}
           </div>
+          <div className="callegend"><span><i className="n" />새 요청·수정 중</span><span><i className="g" />진행 중</span><span><i className="f" />완료</span></div>
           <div className="sec-t"><h3>{fmtDate(selDay)} · {dayList.length}건</h3><span className="more">하루 최대 {shop.ops.dailyMax}건</span></div>
-          {dayList.length === 0 ? <div className="card pad small muted">이 날은 주문이 없어요.</div> : dayList.map((o) => <OCard key={o.id} o={o} list />)}
+          {dayList.length === 0 ? <div className="card pad small muted">이 날은 주문이 없어요.</div> : dayList.map((o) => <div key={o.id} className={`calitem k-${kindOf(o.status)}`}><OCard o={o} list /></div>)}
         </div>
       )}
       <ShotImport open={add} shared={shared} onClose={() => { setAdd(false); setShared(null); }} onPaste={() => { setAdd(false); setTimeout(() => setPaste(true), 450); }} />
