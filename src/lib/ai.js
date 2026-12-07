@@ -151,12 +151,47 @@ const MENU_SCHEMA = {
     notes: { type: 'string' },
   },
 };
-export async function aiReadMenu(key, dataURL) {
+// 12/07: 사진뿐 아니라 사장님이 카톡으로 보내던 견적 글(텍스트)도 읽는다
+export async function aiReadMenu(key, dataURL, text = '') {
+  const content = [];
+  if (dataURL) content.push(b64(dataURL));
+  content.push({ type: 'text', text: text ? `사장님이 손님에게 카톡으로 보내던 견적 글이에요:\n"""\n${text.slice(0, 4000)}\n"""\n가격표로 정리해 주세요.` : '이 가격표를 정리해 주세요.' });
   return askClaude({
     key, effort: 'medium', schema: MENU_SCHEMA,
-    system: '케이크 가게 가격표 사진을 읽어 숫자로 정리해. 사이즈: 미니(10~13cm, 도시락 크기 포함), 1호(15cm), 2호(18cm), 3호(21cm). 표에 없는 값은 0. 하트·사각 모양 추가금이 있으면 heart·square에. 나머지 추가 옵션은 addons에 원 단위 정수로.',
-    content: [b64(dataURL), { type: 'text', text: '이 가격표를 정리해 주세요.' }],
+    system: '케이크 가게 가격표(사진, 또는 카톡으로 보낸 견적 글)를 읽어 숫자로 정리해. 사이즈: 미니(10~13cm, 도시락 크기 포함), 1호(15cm), 2호(18cm), 3호(21cm). 표에 없는 값은 0. 하트·사각 모양 추가금이 있으면 heart·square에. 나머지 추가 옵션(2단, 시트 변경, 크림 추가, 초, 레터링 추가, 조각 등)은 addons에 짧은 한국어 이름과 원 단위 정수로. 계좌번호·전화번호 같은 개인정보는 notes에 넣지 마.',
+    content,
   });
+}
+
+// 키 없이: 카톡 견적 글에서 "1호 38,000원", "하트 +5천" 같은 줄을 읽는다
+const wonOf = (s) => {
+  let best = 0;
+  for (const m of s.matchAll(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(만\s*원?|천\s*원?|원)?/g)) {
+    const n = parseFloat(m[1].replace(/,/g, ''));
+    const v = /만/.test(m[2] || '') ? n * 10000 : /천/.test(m[2] || '') ? n * 1000 : n >= 100 ? n : 0;
+    best = Math.max(best, Math.round(v));
+  }
+  return best;
+};
+export function ruleReadMenu(text) {
+  const r = { mini: 0, h1: 0, h2: 0, h3: 0, heart: 0, square: 0, addons: [], notes: '' };
+  for (const raw of String(text || '').split(/\n|·|\/|,(?!\d{3})/)) {
+    const line = raw.replace(/[-*•▶︎☑✔️]/g, ' ').trim();
+    if (!line || /계좌|입금|은행|010-?\d/.test(line)) continue;
+    const p = wonOf(line.replace(/^\s*[1-3]\s*호/, '').replace(/\d+\s*cm/i, ''));
+    if (!p) continue;
+    if (/도시락|미니/.test(line)) r.mini = r.mini || p;
+    else if (/^\s*1\s*호/.test(line) || /\b1\s*호/.test(line)) r.h1 = r.h1 || p;
+    else if (/2\s*호/.test(line)) r.h2 = r.h2 || p;
+    else if (/3\s*호/.test(line)) r.h3 = r.h3 || p;
+    else if (/하트/.test(line)) r.heart = p;
+    else if (/사각|네모/.test(line)) r.square = p;
+    else {
+      const name = line.replace(/[+＋]?\s*(\d{1,3}(?:,\d{3})+\s*원?|\d+(?:\.\d+)?\s*(?:만|천)\s*원?|\d{3,}\s*원?|\d+\s*원)/g, '').replace(/[:：()（）추가금]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+      if (name.length >= 1) r.addons.push({ name, price: p });
+    }
+  }
+  return r;
 }
 
 // 4) 가게 소개글

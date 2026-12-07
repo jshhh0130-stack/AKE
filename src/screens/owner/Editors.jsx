@@ -8,7 +8,7 @@ import { AiOrb } from '../../components/AiOrb.jsx';
 import { useApp } from '../../lib/state.js';
 import { getStores } from '../../lib/stores.js';
 import { searchPlace, getGPS, reverseLabel } from '../../lib/geo.js';
-import { aiReadMenu, aiWriteIntro, ruleIntro } from '../../lib/ai.js';
+import { aiReadMenu, ruleReadMenu, aiWriteIntro, ruleIntro } from '../../lib/ai.js';
 import { loadImage, toDataURL } from '../../lib/image.js';
 import { placePhotos, cakePhotos } from '../../lib/shopPhotos.js';
 import { DOW, won } from '../../lib/util.js';
@@ -191,21 +191,47 @@ export function MenuEditor({ shop, set }) {
     set({ menu });
     toast('수원 공개 가격 평균으로 채웠어요. 우리 가게 가격으로 고쳐 주세요');
   };
+  const [kt, setKt] = useState(null); // 카톡 견적 글 붙여넣기 (null = 닫힘)
+  // 읽은 결과를 가격표에 넣는다: 사이즈 · 모양 · 추가 옵션(이름이 같으면 기본 옵션, 아니면 직접 추가)
+  const applyMenu = (r, from) => {
+    const menu = JSON.parse(JSON.stringify(m));
+    let n = 0;
+    ['mini', 'h1', 'h2', 'h3'].forEach((k) => { if (r[k] > 0) { menu.sizes[k] = r[k]; n++; } });
+    if (r.heart > 0) { menu.shapes.heart = r.heart; n++; }
+    if (r.square > 0) { menu.shapes.square = r.square; n++; }
+    const KNOWN = { tier2: /2\s*단/, sheet: /시트/, creamplus: /크림\s*추가/, candles: /초|캔들/ };
+    const custom = [...(menu.customAddons || [])];
+    let a = 0;
+    for (const x of r.addons || []) {
+      if (!x?.name || !(x.price > 0)) continue;
+      const id = Object.keys(KNOWN).find((k) => ADDONS.some((d) => d.id === k) && KNOWN[k].test(x.name));
+      if (id) menu.addons = { ...(menu.addons || {}), [id]: x.price };
+      else if (!custom.some((c) => c.name === x.name)) custom.push({ id: newId('ca-'), name: x.name, price: x.price });
+      a++;
+    }
+    menu.customAddons = custom;
+    set({ menu, menuNotes: '' });
+    toast(n + a ? `${from}에서 가격 ${n}개 · 추가 옵션 ${a}개를 채웠어요. 아래에서 확인해 주세요` : `${from}에서 가격을 찾지 못했어요. 예: "1호 38,000원"`, 4500);
+  };
   const readMenu = async (file) => {
-    if (!st.settings.claudeKey) { toast('가격표 사진 읽기는 설정에서 AI 키를 넣으면 쓸 수 있어요'); return; }
+    if (!st.settings.claudeKey) { toast('사진 읽기는 내 계정 › 지도·AI 연결에서 AI 키를 넣으면 쓸 수 있어요. 글은 키 없이도 돼요'); return; }
     setBusy(true);
     try {
       const el = await loadImage(file);
-      const r = await aiReadMenu(st.settings.claudeKey, toDataURL(el, 1200, 0.85));
-      const menu = JSON.parse(JSON.stringify(m));
-      let n = 0;
-      ['mini', 'h1', 'h2', 'h3'].forEach((k) => { if (r[k] > 0) { menu.sizes[k] = r[k]; n++; } });
-      if (r.heart > 0) { menu.shapes.heart = r.heart; n++; }
-      if (r.square > 0) { menu.shapes.square = r.square; n++; }
-      set({ menu });
-      toast(`가격표에서 ${n}개 가격을 읽었어요${r.addons?.length ? ` · 추가 옵션 ${r.addons.length}개는 아래에서 확인해 주세요` : ''}`, 4000);
-      if (r.addons?.length) set({ menuNotes: r.addons.map((a) => `${a.name} ${won(a.price)}`).join(' · ') });
+      applyMenu(await aiReadMenu(st.settings.claudeKey, toDataURL(el, 1200, 0.85)), '사진');
+      setKt(null);
     } catch (e) { toast(e.message || BAD_PHOTO); }
+    setBusy(false);
+  };
+  const readText = async () => {
+    const t = (kt || '').trim();
+    if (t.length < 4) { toast('카톡 견적 글을 붙여 넣어 주세요'); return; }
+    setBusy(true);
+    try {
+      if (st.settings.claudeKey) applyMenu(await aiReadMenu(st.settings.claudeKey, null, t), 'AI가 카톡 글');
+      else applyMenu(ruleReadMenu(t), '카톡 글');
+      setKt(null);
+    } catch (e) { applyMenu(ruleReadMenu(t), '카톡 글'); toast(`AI 대신 기본 읽기로 채웠어요 (${e.message})`); setKt(null); }
     setBusy(false);
   };
   // 기본 사이즈 켜고 끄기 (하나는 남겨야 손님이 주문할 수 있다)
@@ -218,6 +244,21 @@ export function MenuEditor({ shop, set }) {
   const customAddons = m.customAddons || [];
   return (
     <div>
+      <button className="kpastebtn" onClick={() => setKt(kt == null ? '' : null)}>
+        <span className="ic"><Icon n="chat" /></span>
+        <span className="grow"><b>카톡 견적으로 한 번에 채우기</b><small>손님에게 보내던 견적 글이나 캡처를 넣으면 AI가 가격표·추가 옵션을 채워요</small></span>
+        <Icon n={kt == null ? 'down' : 'up'} size="sm" />
+      </button>
+      {kt != null && (
+        <div className="card pad" style={{ marginBottom: 10 }}>
+          <textarea className="inp" rows={6} value={kt} onChange={(e) => setKt(e.target.value)} placeholder={'예)\n레터링 케이크 견적 안내드려요\n도시락 23,000원\n1호 38,000원 / 2호 45,000원\n하트 모양 +5,000원\n2단 +20,000원 · 초 추가 1,000원'} />
+          <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <PhotoPick onPick={readMenu} className="btn line sm">{busy ? <AiOrb state="searching" size={20} /> : <Icon n="camera" size="sm" />}<span>캡처·가격표 사진</span></PhotoPick>
+            <button className="btn pri sm grow" disabled={busy} onClick={readText}>{busy ? '읽는 중…' : '글로 채우기'}</button>
+          </div>
+          <p className="xs muted" style={{ margin: '8px 0 0' }}>계좌번호·전화번호 줄은 읽지 않아요. 채운 뒤 아래에서 꼭 확인해 주세요.</p>
+        </div>
+      )}
       <div className="fill2">
         <PhotoPick onPick={readMenu} className="btn sec sm">{busy ? <AiOrb state="searching" size={20} /> : <Icon n="camera" size="sm" />}<span>{busy ? '가격표를 읽는 중' : '가격표 사진으로 채우기'}</span></PhotoPick>
         <button className="btn line sm" onClick={fillAvg}><Icon n="wand" size="sm" /><span>평균 가격으로 채우기</span></button>
