@@ -599,18 +599,17 @@ function PaperZoom({ order, onClose }) {
 // 12/11: 시연용 — 여기서 손님 버튼(확인했어요 · 결제 · 시안 확정 · 후기)을 누르면 실제로 주문에 반영되고 사장님 화면으로 돌아간다.
 //   그래서 사장님 혼자서 1~5단계(요청 → 확정 → 결제 → 제작 → 픽업)를 끝까지 이어서 보여 줄 수 있다.
 const C_NOTE = { requested: '사장님이 확인하고 있어요. 확정되면 알림으로 알려 드려요.', paying: '입금했다고 알렸어요. 사장님이 확인하면 제작을 시작해요.', paid: '입금이 확인됐어요. 곧 제작을 시작해요.', making: '케이크를 만들고 있어요.', ready: '케이크가 다 됐어요! 정한 시간에 오세요.', done: '픽업 완료 · 맛있게 드세요!' };
-const NEXT_O = { change: '사장님 화면에 [최종 승인] 버튼이 생겼어요', paying: '사장님 화면에서 [입금 확인 · 제작 시작]을 눌러 주세요', making: '사장님 화면에서 [제작 완료 · 픽업 준비]를 눌러 주세요' };
 function CustPreview({ order, onClose }) {
   const [open, setOpen] = useState(false);
   const s = order.status;
-  const doC = (t, data, then) => { act(order.id, 'c', t, data); toast(`손님이 보냈어요 · ${NEXT_O[then] || '사장님 화면으로 돌아가요'}`, 3200); };
+  const doC = (t, data) => { act(order.id, 'c', t, data); toast(`고객이 보냈어요 · 사장님용으로 넘어가요`, 2400); };
   // 손님 쪽에서 무엇이든 보내면(할 일 카드 · 대화 속 버튼) 잠깐 뒤 사장님 화면으로 돌아간다
   const n0 = useRef(order.ev?.length || 0);
   const n = order.ev?.length || 0;
   useEffect(() => { if (n > n0.current) { const tm = setTimeout(onClose, 800); return () => clearTimeout(tm); } return undefined; }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="cpv fadeup" role="dialog" aria-modal="true" aria-label="손님 화면 시연">
-      <div className="cpv-bar"><b className="grow">손님 화면 (시연)</b><span className="xs">누르면 사장님 화면에 바로 반영돼요</span><button className="x" onClick={onClose} aria-label="닫기"><Icon n="close" /></button></div>
+      <div className="cpv-bar"><b className="grow">고객용 화면 (시연)</b><button className="cpv-back" onClick={onClose}>사장님용으로 넘어가기 →</button></div>
       <div className="cpv-phone th-c">
         <div className="cpv-head"><b>{order.storeName}</b><StatusTag status={s} paid={order.paid} /></div>
         <div className="scroll pad room cpv-body">
@@ -642,11 +641,19 @@ function CustPreview({ order, onClose }) {
               <button className="btn pri block sm" style={{ marginTop: 10 }} onClick={() => doC('review', { stars: 5, text: '미리보기랑 똑같이 예쁘게 나왔어요!' })}>후기 남기기 ★★★★★</button>
             </div>
           ) : C_NOTE[s] && <div className="note" style={{ marginTop: 10 }}>{C_NOTE[s]}</div>}
+          {!custTurnOf(order) && <button className="demobar inpv" onClick={onClose}><span className="grow"><b>사장님용으로 넘어가기 →</b><small>{s === 'done' ? '픽업까지 끝났어요' : '지금은 사장님 차례예요'}</small></span></button>}
           <div className="cpv-thread"><Thread order={{ ...order, ev: (order.ev || []).filter((e) => e.t !== 'ledit') }} role="c" onCounter={() => {}} /></div>
         </div>
       </div>
     </div>
   );
+}
+// 12/11 시연: 지금 손님 차례인지 (차례면 무엇을 누르면 되는지 알려 준다)
+export function custTurnOf(o) {
+  if (o.status === 'change' && o.proposedBy !== 'c' && !o.custOk && !o.redo) return '고객이 고친 주문서를 [확인했어요]로 확인해요';
+  if (o.status === 'confirmed') return '고객이 결제 방법을 골라요 (현금 이체 · 카드)';
+  if (o.status === 'proof') return '고객이 시안을 확인해요';
+  return '';
 }
 // 12/11 시연: 손님 차례에서 멈추지 않게 — 손님 화면을 열어 손님 버튼을 대신 눌러 본다
 function DemoGo({ onClick, label }) {
@@ -699,7 +706,7 @@ export function OwnerOrderDetail({ params, path }) {
         {/* 위: 5단계 진행 막대(눌러서 단계 설명 · 있었던 일) · 가운데: 종이 주문서 (크게 보기) */}
         <div className="card ownsteps"><Steps order={o} onPick={setStepSel} sel={stepSel} /></div>
         <FinalPin order={o} />
-        <button className="btn line block sm cpv-open" onClick={() => setPv(true)}><Icon n="eye" size="sm" />손님 화면으로 보기 (시연)</button>
+        <button className="btn line block sm cpv-open" onClick={() => setPv(true)}><Icon n="eye" size="sm" />고객용 화면으로 넘어가기 (시연)</button>
         {stepSel != null && <StepDetail order={o} i={stepSel} onClose={() => setStepSel(null)} />}
         <div className="paperwrap">
           <OrderPaper order={o} />
@@ -787,6 +794,7 @@ export function OwnerOrderDetail({ params, path }) {
         {o.customer?.phone && !o.sample && <div className="row" style={{ marginTop: 12 }}><a className="btn xs line" href={`tel:${o.customer.phone}`}><Icon n="phone" size="sm" />전화</a><a className="btn xs line" href={`sms:${o.customer.phone}`}><Icon n="chat" size="sm" />문자</a></div>}
         <div style={{ height: 12 }} />
       </div>
+      {custTurnOf(o) && <button className="demobar" onClick={() => setPv(true)}><span className="grow"><b>고객용으로 넘어가기 →</b><small>{custTurnOf(o)}</small></span></button>}
       {!['declined', 'canceled'].includes(s) && <Composer order={o} role="o" quick={s === 'requested' ? O_QUICK.slice(0, 1) : O_QUICK.slice(1)} />}
       {zoom && <PaperZoom order={o} onClose={() => setZoom(false)} />}
       {pv && <Portal><CustPreview order={o} onClose={() => setPv(false)} /></Portal>}
